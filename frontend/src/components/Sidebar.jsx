@@ -74,7 +74,12 @@ export default function Sidebar({ active, onNavigate, user }) {
             {user?.email || 'demo@finchain.ai'}
           </div>
         </div>
-        <button className="text-[#F6F3EA]/45 hover:text-[#F6F3EA]" aria-label="Log out">
+        <button
+          type="button"
+          onClick={() => onNavigate?.('Logout')}
+          className="text-[#F6F3EA]/45 hover:text-[#F6F3EA]"
+          aria-label="Log out"
+        >
           <LogOut size={18} />
         </button>
       </div>

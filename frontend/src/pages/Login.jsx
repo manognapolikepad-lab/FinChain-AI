@@ -7,10 +7,13 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setError('');
     try {
       const res = await api.post('/auth/login', { email, password });
       localStorage.setItem('token', res.data.token);
@@ -18,6 +21,8 @@ export default function Login() {
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.msg || 'Login failed');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -36,15 +41,18 @@ export default function Login() {
         xGap={12}
         yGap={36}
       />
-      <form onSubmit={handleSubmit} className="relative z-10 bg-white/[0.03] border border-white/10 backdrop-blur-sm p-8 rounded-xl shadow-md w-80">
-        <h1 className="text-xl font-bold mb-4">FinChain AI Login</h1>
-        {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
-        <input className="border w-full p-2 rounded mb-3" type="email" placeholder="Email"
+      <form onSubmit={handleSubmit} className="relative z-10 w-full max-w-sm rounded-2xl border border-white/10 bg-[#0b1117]/90 p-8 shadow-2xl backdrop-blur-sm">
+        <div className="mb-6 text-center">
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-400">Secure workspace</p>
+          <h1 className="mt-2 text-2xl font-bold text-white">FinChain AI</h1>
+        </div>
+        {error && <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+        <input className="mb-3 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50" type="email" placeholder="Email"
           value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input className="border w-full p-2 rounded mb-3" type="password" placeholder="Password"
+        <input className="mb-4 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50" type="password" placeholder="Password"
           value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <button className="bg-blue-600 text-white w-full py-2 rounded">Login</button>
-        <p className="text-sm mt-3 text-slate-400">No account? <Link to="/signup" className="text-emerald-400 hover:text-emerald-300">Sign up</Link></p>
+        <button disabled={loading} className="w-full rounded-lg bg-emerald-400 py-2.5 font-semibold text-slate-950 disabled:opacity-60">{loading ? 'Signing in...' : 'Sign in'}</button>
+        <p className="mt-4 text-center text-sm text-slate-400">No account? <Link to="/signup" className="text-emerald-400 hover:text-emerald-300">Create one</Link></p>
       </form>
     </div>
   );

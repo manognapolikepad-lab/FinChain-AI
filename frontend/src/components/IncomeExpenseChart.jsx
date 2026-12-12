@@ -1,13 +1,7 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-const data = [
-  { month: 'Mar', income: 68000, expense: 38000 },
-  { month: 'Apr', income: 72000, expense: 41000 },
-  { month: 'May', income: 65000, expense: 36000 },
-  { month: 'Jun', income: 78000, expense: 48250 },
-];
-
-export default function IncomeExpenseChart() {
+export default function IncomeExpenseChart({ income = 0, expense = 0 }) {
+  const data = [{ month: 'Current', income, expense }];
   return (
     <section className="rounded-[10px] border border-base-border bg-base-panel p-5 shadow-card">
       <h2 className="font-serif text-xl font-semibold text-[#132420]">Income vs expense</h2>

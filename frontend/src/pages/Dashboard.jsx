@@ -17,12 +17,20 @@ const today = new Date().toLocaleDateString('en-US', {
 
 export default function Dashboard({ user }) {
   const [summary, setSummary] = useState(null);
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/itr/summary')
-      .then((res) => setSummary(res.data))
-      .catch(() => setSummary(null));
+    Promise.all([api.get('/itr/summary'), api.get('/dashboard')])
+      .then(([itrRes, dashboardRes]) => {
+        setSummary(itrRes.data);
+        setDashboard(dashboardRes.data);
+      })
+      .catch(() => {
+        setSummary(null);
+        setDashboard(null);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -72,20 +80,20 @@ export default function Dashboard({ user }) {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="cursor-target"><StatCard label="Total Income" value="₹1,25,000" icon={Wallet} accent="teal" trend="up" trendLabel="+12%" trendSuffix="vs last month" /></div>
-          <div className="cursor-target"><StatCard label="Total Expense" value="₹48,250" icon={CreditCard} accent="red" trend="down" trendLabel="-4%" trendSuffix="vs last month" /></div>
-          <div className="cursor-target"><StatCard label="Total Savings" value="₹76,750" icon={PiggyBank} accent="blue" trend="up" trendLabel="+21%" trendSuffix="vs last month" /></div>
+          <div className="cursor-target"><StatCard label="Total Income" value={fmt(dashboard?.totalCredit)} icon={Wallet} accent="teal" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
+          <div className="cursor-target"><StatCard label="Total Expense" value={fmt(dashboard?.totalDebit)} icon={CreditCard} accent="red" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
+          <div className="cursor-target"><StatCard label="Total Savings" value={fmt(dashboard?.balance)} icon={PiggyBank} accent="blue" trend="up" trendLabel="Live" trendSuffix="account balance" /></div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="cursor-target"><StatCard label="Estimated Tax" value="₹18,200" icon={Percent} accent="gold" trend="flat" trendLabel="0%" trendSuffix="New Regime base" /></div>
-          <div className="cursor-target"><StatCard label="Financial Health" value="84 / 100" icon={HeartPulse} accent="purple" trend="up" trendLabel="+2 pts" trendSuffix="Grade: Excellent" /></div>
+          <div className="cursor-target"><StatCard label="Estimated Tax" value={fmt(summary?.estimatedTax)} icon={Percent} accent="gold" trend="flat" trendLabel={summary?.recommendedRegime || 'pending'} trendSuffix="recommended regime" /></div>
+          <div className="cursor-target"><StatCard label="Financial Health" value={dashboard?.balance >= 0 ? 'Healthy' : 'Review'} icon={HeartPulse} accent="purple" trend={dashboard?.balance >= 0 ? 'up' : 'flat'} trendLabel={dashboard?.balance >= 0 ? 'Positive' : 'Check'} trendSuffix="cash position" /></div>
           <div className="cursor-target"><StatCard label="Blockchain Status" value="Not configured" icon={ShieldCheck} accent="cyan" trend="flat" trendSuffix="No on-chain notary" /></div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <IncomeExpenseChart />
-          <ExpenseDonut />
+          <IncomeExpenseChart income={dashboard?.totalCredit || 0} expense={dashboard?.totalDebit || 0} />
+          <ExpenseDonut categories={dashboard?.spendingByCategory || {}} />
         </div>
       </main>
     </div>

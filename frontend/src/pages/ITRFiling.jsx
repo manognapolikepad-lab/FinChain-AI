@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import api, { downloadFile } from '../api';
 import { LiquidButton } from '../components/ui/liquid-glass-button';
@@ -18,6 +18,26 @@ export default function ITRFiling() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    Promise.all([api.get('/profile'), api.get('/itr/summary')])
+      .then(([profileRes]) => {
+        const p = profileRes.data.profile || {};
+        setProfile((prev) => ({
+          ...prev,
+          pan: p.pan || profileRes.data.itrProfile?.pan || '',
+          dob: p.dob || '',
+          fatherName: p.fatherName || '',
+          address: { ...prev.address, ...(p.address || {}) },
+          bankAccount: {
+            accountNo: p.bank?.accountNo || '',
+            ifsc: p.bank?.ifsc || '',
+            accountType: p.bank?.accountType || 'Savings',
+          },
+        }));
+      })
+      .catch(() => {});
+  }, []);
 
   const setField = (path, value) => {
     setProfile((prev) => {
