@@ -1,28 +1,57 @@
-require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const { MONGO_URI, PORT, CORS_ORIGINS } = require('./config/env');
 const connectDB = require('./config/db');
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow same-origin/tooling requests (no Origin header) and configured origins.
+      if (!origin || CORS_ORIGINS.includes(origin)) return callback(null, true);
+      const error = new Error(`Origin ${origin} is not allowed by CORS.`);
+      error.status = 403;
+      return callback(error);
+    },
+  })
+);
+app.use(express.json({ limit: '1mb' }));
 
-connectDB();
+connectDB(MONGO_URI);
 
-app.use('/reports', express.static('reports'));
-app.use('/itr-files', express.static('itr-files'));
-
+// Feature routers. Keep every implemented router mounted so the frontend
+// endpoints in src/api.js resolve instead of 404ing.
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/profile', require('./routes/profile'));
+app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/itr', require('./routes/itr'));
+app.use('/api/bank', require('./routes/bank'));
+app.use('/api/pan', require('./routes/pan'));
+app.use('/api/tax', require('./routes/tax'));
+app.use('/api/upload', require('./routes/upload'));
+app.use('/api/ai', require('./routes/ai'));
+app.use('/api/report', require('./routes/report'));
 
-app.get('/', (req, res) => {
-    res.send('FinChain AI backend running');
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
+
+app.get('/', (_req, res) => {
+  res.send('FinChain AI backend running');
 });
 
-const PORT = process.env.PORT || 5000;
+// JSON 404 for unknown API routes instead of Express' HTML default.
+app.use((req, res) => {
+  res.status(404).json({ msg: `Route not found: ${req.method} ${req.originalUrl}` });
+});
+
+// Central error handler. Multer/CORS errors land here too.
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  console.error(err.message);
+  const status = err.status || (err.name === 'MulterError' ? 400 : 500);
+  res.status(status).json({ msg: err.message || 'Internal server error.' });
+});
 
 app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });
