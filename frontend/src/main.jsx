@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import './index.css';
 import App from './App.jsx';
 import Login from './pages/Login.jsx';
@@ -10,6 +10,11 @@ import ITRFiling from './pages/ITRFiling.jsx';
 import ITRDraft from './pages/ITRDraft.jsx';
 import ProfileSettings from './pages/ProfileSettings.jsx';
 
+function ProtectedRoute() {
+  if (!localStorage.getItem('token')) return <Navigate to="/login" replace />;
+  return <Outlet />;
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
@@ -17,12 +22,21 @@ createRoot(document.getElementById('root')).render(
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-        <Route path="/dashboard" element={<App />} />
-        <Route path="/tax-analysis" element={<TaxAnalysis />} />
-        <Route path="/itr" element={<ITRFiling />} />
-        <Route path="/itr/draft" element={<ITRDraft />} />
-        <Route path="/profile" element={<ProfileSettings />} />
-        <Route path="/settings" element={<ProfileSettings />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<App />} />
+          <Route path="/transactions" element={<App />} />
+          <Route path="/tax" element={<App />} />
+          <Route path="/tax-analysis" element={<App />} />
+          <Route path="/itr" element={<App />} />
+          <Route path="/itr/draft" element={<ITRDraft />} />
+          <Route path="/chat" element={<App />} />
+          <Route path="/insights" element={<App />} />
+          <Route path="/upload" element={<App />} />
+          <Route path="/blockchain" element={<App />} />
+          <Route path="/reports" element={<App />} />
+          <Route path="/profile" element={<App />} />
+          <Route path="/settings" element={<App />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   </StrictMode>,
