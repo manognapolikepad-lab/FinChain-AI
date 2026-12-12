@@ -158,12 +158,12 @@ There is **no** smart contract, deployment script, RPC client, or hash-notarisat
 ```powershell
 # backend syntax + module load (with a dummy env)
 cd ...\FinChain-AI\backend
-node --check server.js
+npm run check
 node -e "require('./routes/itr'); require('./routes/report'); console.log('routes ok')"
 
 # frontend production build
 cd ...\FinChain-AI\frontend
-npm run build
+npm run check
 ```
 
 ## 14. Team & license
