@@ -1,13 +1,19 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { fromPath } = require('pdf2pic');
-const Tesseract = require('tesseract.js');
 
+// Optional OCR toolchain. Kept lazy so the API starts even if the native
+// GraphicsMagick/poppler helpers or the offline language data are absent.
 // Points at the English trained-data file bundled by the
-// @tesseract.js-data/eng npm package, so OCR works fully offline with no
-// runtime download from jsDelivr -- just `npm install` and go.
-const TESSDATA_DIR = path.dirname(require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'));
+// @tesseract.js-data/eng npm package when installed, so OCR can run offline.
+const TESSDATA_DIR = (() => {
+  try {
+    return path.dirname(require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'));
+  } catch {
+    return undefined;
+  }
+})();
 
 // Minimum characters we expect from a real text layer before we trust it.
 // Below this, we assume the PDF is a scanned image and switch to OCR.
@@ -39,7 +45,9 @@ function extractTextLayer(pdfPath) {
  * any internet access at runtime.
  */
 async function extractTextViaOCR(pdfPath) {
-  const tmpDir = fs.mkdtempSync('/tmp/ocr-');
+  const { fromPath } = require('pdf2pic');
+  const Tesseract = require('tesseract.js');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-'));
   const converter = fromPath(pdfPath, {
     density: 200,
     saveFilename: 'page',
@@ -49,11 +57,8 @@ async function extractTextViaOCR(pdfPath) {
     height: 2000
   });
 
-  const worker = await Tesseract.createWorker('eng', 1, {
-    langPath: TESSDATA_DIR,
-    cachePath: TESSDATA_DIR,
-    gzip: true
-  });
+  const workerOptions = TESSDATA_DIR ? { langPath: TESSDATA_DIR, cachePath: TESSDATA_DIR, gzip: true } : {};
+  const worker = await Tesseract.createWorker('eng', 1, workerOptions);
 
   let fullText = '';
   try {

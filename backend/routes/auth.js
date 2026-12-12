@@ -1,10 +1,11 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { JWT_SECRET } = require('../config/env');
 const User = require('../models/user');
 
 const router = express.Router();
-const createToken = (user) => jwt.sign({ id: user._id }, process.env.JWT_SECRET || 'development-only-secret', { expiresIn: '7d' });
+const createToken = (user) => jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: '7d' });
 const userPayload = (user) => ({ id: user._id, name: user.name, email: user.email, profile: user.profile || {} });
 
 router.post('/signup', async (req, res) => {

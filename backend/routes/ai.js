@@ -1,6 +1,6 @@
 const express = require('express');
 const auth = require('../middleware/auth');
-const User = require('../models/User');
+const User = require('../models/user');
 const router = express.Router();
 
 async function callAI(prompt) {
@@ -25,7 +25,9 @@ async function callAI(prompt) {
 router.get('/insights', auth, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
-    const prompt = `Give 3 short spending insights for this transaction data: ${JSON.stringify(user.transactions.slice(-20))}`;
+    if (!user) return res.status(404).json({ msg: 'User not found.' });
+    const recent = (user.transactions || []).slice(-20);
+    const prompt = `Give 3 short spending insights for this transaction data: ${JSON.stringify(recent)}`;
     const insights = await callAI(prompt);
     res.json({ insights });
   } catch (err) {

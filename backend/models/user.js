@@ -15,6 +15,12 @@ const profileSchema = new mongoose.Schema(
     phone: String,
     dob: String,
     pan: { type: String, uppercase: true, trim: true },
+    panVerification: {
+      status: String,
+      nameMatch: Boolean,
+      verifiedAt: Date,
+      source: String,
+    },
     aadhaar: String,
     fatherName: String,
     address: {
