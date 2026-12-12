@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const { MONGO_URI, PORT, CORS_ORIGINS } = require('./config/env');
 const connectDB = require('./config/db');
 
@@ -33,7 +34,14 @@ app.use('/api/upload', require('./routes/upload'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/report', require('./routes/report'));
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
+app.get('/api/health', (_req, res) => {
+  const databaseReady = mongoose.connection.readyState === 1;
+  res.status(databaseReady ? 200 : 503).json({
+    status: databaseReady ? 'ok' : 'degraded',
+    database: databaseReady ? 'connected' : 'disconnected',
+    uptime: process.uptime(),
+  });
+});
 
 app.get('/', (_req, res) => {
   res.send('FinChain AI backend running');
