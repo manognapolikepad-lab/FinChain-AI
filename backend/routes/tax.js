@@ -1,11 +1,12 @@
 const express = require('express');
 const auth = require('../middleware/auth');
+const User = require('../models/user');
 const { calcOldRegime, calcNewRegime } = require('../utils/taxCalc');
 const router = express.Router();
 
 // Simplified Indian tax slabs for DEMO purposes only -- not accurate for real filing.
 // Single source of truth lives in utils/taxCalc.js so /api/tax and /api/itr agree.
-router.post('/calculate', auth, (req, res) => {
+router.post('/calculate', auth, async (req, res) => {
   try {
     // Accept both the API-style names and the names used by the current UI.
     const income = Number(req.body.grossIncome ?? req.body.annualIncome) || 0;
@@ -21,6 +22,13 @@ router.post('/calculate', auth, (req, res) => {
     const newRegimeTax = calcNewRegime(income);
     const taxSaved = Math.max(0, oldRegimeTax - newRegimeTax);
     const recommended = oldRegimeTax <= newRegimeTax ? 'old' : 'new';
+
+    await User.findByIdAndUpdate(req.user.id, {
+      $set: {
+        annualIncome: income,
+        investments80C: deduction80C,
+      },
+    });
 
     res.json({
       grossIncome: income,

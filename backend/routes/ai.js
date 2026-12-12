@@ -37,7 +37,8 @@ router.get('/insights', auth, async (req, res) => {
 
 router.post('/chat', auth, async (req, res) => {
   try {
-    const { message } = req.body;
+    const message = String(req.body.message || '').trim();
+    if (!message) return res.status(400).json({ msg: 'Enter a finance question.' });
     const reply = await callAI(`You are a helpful personal finance assistant. User asked: ${message}`);
     res.json({ reply });
   } catch (err) {
