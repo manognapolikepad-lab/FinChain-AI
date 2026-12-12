@@ -3,6 +3,9 @@ import Sidebar from './components/Sidebar.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ITRFiling from './pages/ITRFiling.jsx';
 import ProfileSettings from './pages/ProfileSettings.jsx';
+import Chatbot from './pages/Chatbot.jsx';
+import TaxEstimator from './pages/TaxEstimator.jsx';
+import ReportDownload from './pages/ReportDownload.jsx';
 import api from './api';
 
 const DEMO_USER = {
@@ -71,13 +74,18 @@ export default function App() {
   }, []);
 
   return (
-    <div className="flex min-h-screen bg-base-bg text-slate-100">
+    <div className="flex min-h-screen bg-base-bg text-[#132420]">
       <Sidebar active={active} onNavigate={setActive} user={user} />
       {active === 'Dashboard' && <Dashboard user={user} />}
       {active === 'ITR Filing' && <ITRFiling />}
+      {active === 'Tax Analysis' && <TaxEstimator />}
+      {active === 'AI Assistant' && <Chatbot />}
+      {active === 'Reports' && <ReportDownload />}
       {active === 'Profile' && <ProfileSettings />}
       {active === 'Settings' && <ProfileSettings />}
-      {!['Dashboard', 'ITR Filing', 'Profile', 'Settings'].includes(active) && <PlaceholderPage title={active} />}
+      {!['Dashboard', 'ITR Filing', 'Tax Analysis', 'AI Assistant', 'Reports', 'Profile', 'Settings'].includes(active) && (
+        <PlaceholderPage title={active} />
+      )}
     </div>
   );
 }

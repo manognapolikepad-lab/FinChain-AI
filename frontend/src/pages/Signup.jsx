@@ -1,8 +1,7 @@
 ﻿import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import api from '../api';
 import Waves from '../components/Waves';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -63,23 +62,11 @@ export default function Signup() {
     setError('');
 
     try {
-      const res = await fetch(`${API_URL}/api/auth/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          name: form.name,
-          email: form.email,
-          password: form.password,
-        }),
+      const { data } = await api.post('/auth/signup', {
+        name: form.name,
+        email: form.email,
+        password: form.password,
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || 'Something went wrong. Please try again.');
-      }
 
       if (data.token) {
         localStorage.setItem('token', data.token);
@@ -91,7 +78,7 @@ export default function Signup() {
 
       navigate('/dashboard');
     } catch (err) {
-      setError(err.message || 'Unable to reach the server. Please try again.');
+      setError(err.response?.data?.msg || err.message || 'Unable to reach the server. Please try again.');
     } finally {
       setLoading(false);
     }

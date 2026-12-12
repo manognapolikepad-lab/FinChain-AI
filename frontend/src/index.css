@@ -1,14 +1,6 @@
-:root {
-  --background: #0b1220;
-  --foreground: #e2e8f0;
-  --primary: #7c3aed;
-  --primary-foreground: #f8fafc;
-  --muted: #1e293b;
-  --muted-foreground: #cbd5e1;
-  --border: #334155;
-  --input: #334155;
-  --ring: #a78bfa;
-}
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap');
+
+:root { --paper: #F6F3EA; --ink: #132420; }
 
 @tailwind base;
 @tailwind components;
@@ -21,10 +13,9 @@ body,
 }
 
 body {
-  @apply bg-base-bg text-slate-100 font-sans;
-  background:
-    radial-gradient(circle at top, rgba(124, 58, 237, 0.16), transparent 30%),
-    linear-gradient(180deg, #0b1220 0%, #111827 100%);
+  @apply bg-base-bg font-sans;
+  color: var(--ink);
+  background: var(--paper);
 }
 
 ::-webkit-scrollbar {
@@ -32,12 +23,12 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b1220;
+  background: #EEE8DA;
 }
 ::-webkit-scrollbar-thumb {
-  background: #24334f;
+  background: #B8B09D;
   border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2f4468;
+  background: #8C6D1F;
 }

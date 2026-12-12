@@ -1,15 +1,22 @@
 import { useState } from 'react';
-import api from '../api';
+import api, { downloadFile } from '../api';
 
 export default function ReportDownload() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const generate = async () => {
     setLoading(true);
-    const res = await api.get('/report/generate');
-    setReport(res.data);
-    setLoading(false);
+    setError('');
+    try {
+      const res = await api.get('/report/generate');
+      setReport(res.data);
+    } catch (err) {
+      setError(err.response?.data?.msg || 'Could not generate the report.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -19,16 +26,26 @@ export default function ReportDownload() {
         {loading ? 'Generating...' : 'Generate Report'}
       </button>
 
+      {error && <p className="text-red-600 mb-4">{error}</p>}
+
       {report && (
         <div className="bg-white shadow rounded-xl p-4">
           <p className="mb-2">Report ready.</p>
-          <a href={`http://localhost:5000${report.filePath}`} target="_blank" rel="noreferrer" className="text-blue-600 underline">
+          <button
+            type="button"
+            onClick={() => downloadFile(report.filePath, report.fileName)}
+            className="text-blue-600 underline"
+          >
             Download PDF
-          </a>
+          </button>
           <div className="mt-4 p-3 bg-green-50 border border-green-300 rounded flex items-center gap-2">
-            <span className="text-green-700 font-bold">Blockchain Verified</span>
+            <span className="text-green-700 font-bold">SHA-256 fingerprint</span>
           </div>
           <p className="text-xs text-gray-500 mt-2 break-all">Hash: {report.hash}</p>
+          <p className="text-xs text-gray-500 mt-1">
+            The fingerprint is stored locally for integrity checks. FinChain does not
+            currently write this hash to a blockchain.
+          </p>
         </div>
       )}
     </div>

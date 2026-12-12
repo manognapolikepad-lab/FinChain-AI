@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import api from '../api';
+import api, { downloadFile } from '../api';
 import { LiquidButton } from '../components/ui/liquid-glass-button';
+import BankPanLink from '../components/BankPanLink';
 
 const emptyProfile = {
   pan: '',
@@ -55,6 +56,11 @@ export default function ITRFiling() {
         your own login and OTP verification. This feature prepares a download-ready pre-fill JSON for
         you to review and import yourself.
       </p>
+
+      <BankPanLink
+        onPanVerified={(pan) => setField('pan', pan)}
+        onAccountLinked={(account) => setField('bankAccount.accountNo', account.accountNumber)}
+      />
 
       <div className="bg-base-panel border border-base-border rounded-xl p-5 mb-6 space-y-4 shadow-card">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -141,7 +147,13 @@ export default function ITRFiling() {
           <p className="text-sm font-medium mt-2">Recommended: {result.taxSummary.recommended} regime</p>
 
           <div className="flex gap-3 mt-4 flex-wrap">
-            <a href={`http://localhost:5000${result.downloadPath}`} download className="bg-green-500 text-slate-950 px-4 py-2 rounded-lg text-sm font-medium">Download ITR JSON</a>
+            <button
+              type="button"
+              onClick={() => downloadFile(result.downloadPath, 'ITR-prefill.json')}
+              className="bg-green-500 text-slate-950 px-4 py-2 rounded-lg text-sm font-medium"
+            >
+              Download ITR JSON
+            </button>
             <a href={result.portalUrl} target="_blank" rel="noreferrer" className="border border-white/15 px-4 py-2 rounded-lg text-sm">Open Income Tax Portal</a>
           </div>
 

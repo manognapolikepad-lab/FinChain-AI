@@ -45,23 +45,23 @@ export default function Dashboard({ user }) {
 
       <main className="p-8 space-y-6">
         {summary && summary.ready && (
-          <div className="rounded-2xl border border-brand-teal/25 bg-gradient-to-r from-brand-teal/10 via-slate-900/80 to-brand-blue/10 p-5 shadow-[0_18px_50px_-28px_rgba(45,212,191,0.8)] backdrop-blur-xl">
+          <div className="rounded-[10px] border border-[#D9C796] bg-[#EFE1B8]/50 p-5 shadow-card">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.26em] text-brand-teal">One-click ITR filing</p>
-                <h2 className="mt-2 text-2xl font-bold text-white">Your ITR is ready</h2>
-                <p className="mt-2 text-sm text-slate-300">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8C6D1F]">ITR pre-fill ready</p>
+                <h2 className="mt-2 font-serif text-2xl font-semibold text-[#132420]">Your ITR is ready</h2>
+                <p className="mt-2 text-sm text-[#3B4B45]">
                   {summary.transactionsAnalyzed} transactions analyzed • {summary.recommendedITRForm}
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-right backdrop-blur-sm">
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">Estimated tax</p>
-                  <p className="text-lg font-semibold text-white">{fmt(summary.estimatedTax)}</p>
+                <div className="rounded-lg border border-[#D9C796] bg-[#FCFAF4] px-4 py-3 text-right">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#7A7F72]">Estimated tax</p>
+                  <p className="font-serif text-lg font-semibold text-[#132420]">{fmt(summary.estimatedTax)}</p>
                 </div>
                 <Link
                   to="/itr/draft"
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-teal to-brand-blue px-4 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-brand-teal/20 transition-transform hover:-translate-y-0.5"
+                  className="inline-flex items-center gap-2 rounded-lg bg-brand-teal px-4 py-3 text-sm font-semibold text-[#F6F3EA] shadow-card transition-transform hover:-translate-y-0.5"
                 >
                   Review draft
                   <ArrowRight size={16} />
@@ -80,7 +80,7 @@ export default function Dashboard({ user }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="cursor-target"><StatCard label="Estimated Tax" value="₹18,200" icon={Percent} accent="gold" trend="flat" trendLabel="0%" trendSuffix="New Regime base" /></div>
           <div className="cursor-target"><StatCard label="Financial Health" value="84 / 100" icon={HeartPulse} accent="purple" trend="up" trendLabel="+2 pts" trendSuffix="Grade: Excellent" /></div>
-          <div className="cursor-target"><StatCard label="Blockchain Status" value="Synchronized" icon={ShieldCheck} accent="cyan" trend="flat" trendSuffix="Secured Block #19,048,231" /></div>
+          <div className="cursor-target"><StatCard label="Blockchain Status" value="Not configured" icon={ShieldCheck} accent="cyan" trend="flat" trendSuffix="No on-chain notary" /></div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
