@@ -1,170 +1,100 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileCheck2, RefreshCw, ShieldCheck } from 'lucide-react';
 import api from '../api';
 
-const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
-
-const bucketLabels = {
-  salary: 'Salary',
-  business: 'Business / Freelance',
-  interest: 'Interest',
-  dividend: 'Dividends',
-  rental: 'Rental',
-  capitalGains: 'Capital Gains',
-  otherIncome: 'Other Income',
-  section80C: 'Section 80C',
-  section80D: 'Section 80D',
-  section80TTA: 'Section 80TTA',
-  homeLoanInterest: 'Home Loan Interest',
-};
+const formatRupees = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
 export default function ITRDraft() {
-  const [draft, setDraft] = useState(null);
-  const [error, setError] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api
-      .get('/itr/draft')
-      .then((res) => setDraft(res.data))
-      .catch((err) => setError(err.response?.data?.msg || err.message));
+  const loadSummary = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.get('/itr/summary');
+      setSummary(data);
+    } catch (err) {
+      setError(err.response?.data?.msg || 'Could not load your ITR summary.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  if (error) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-base-bg p-6 text-slate-100">
-        <div className="max-w-xl rounded-2xl border border-red-500/30 bg-base-panel p-6 shadow-card">
-          <p className="text-sm uppercase tracking-[0.2em] text-red-300">Draft unavailable</p>
-          <h1 className="mt-3 text-2xl font-bold">Could not load your ITR draft</h1>
-          <p className="mt-2 text-slate-300">{error}</p>
-          <Link
-            to="/dashboard"
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand-teal px-4 py-2 text-sm font-medium text-slate-950"
-          >
-            <ArrowLeft size={16} /> Back to dashboard
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (!draft) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-base-bg text-slate-200">
-        <div className="text-center">
-          <Sparkles className="mx-auto mb-3 text-brand-teal" size={28} />
-          <p className="text-lg font-medium">Analyzing your transactions…</p>
-        </div>
-      </div>
-    );
-  }
-
-  const incomeEntries = Object.entries(draft.income.byBucket || {}).filter(([, value]) => Number(value) > 0);
-  const deductionEntries = Object.entries(draft.deductions.byBucket || {}).filter(([, value]) => Number(value) > 0);
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
 
   return (
-    <div className="min-h-screen bg-base-bg text-slate-100">
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
-            <ArrowLeft size={16} /> Back to dashboard
-          </Link>
-          <span className="rounded-full border border-brand-teal/40 bg-brand-teal/10 px-3 py-1 text-xs uppercase tracking-[0.2em] text-brand-teal">
-            {draft.formConfidence} confidence
-          </span>
-        </div>
+    <main className="min-h-screen bg-base-bg p-6 text-[#132420] md:p-10">
+      <div className="mx-auto max-w-4xl">
+        <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-[#63716B] hover:text-brand-teal">
+          <ArrowLeft size={16} /> Back to dashboard
+        </Link>
 
-        <div className="mb-6 rounded-2xl border border-base-border bg-base-panel p-6 shadow-card">
-          <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Recommended ITR Form</p>
-          <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <section className="mt-6 rounded-2xl border border-base-border bg-base-panel p-6 shadow-card md:p-8">
+          <div className="flex items-start gap-4">
+            <div className="rounded-xl bg-[#E4ECE9] p-3 text-brand-teal"><FileCheck2 size={24} /></div>
             <div>
-              <h1 className="text-3xl font-bold text-white">{draft.recommendedITRForm}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-300">{draft.formRecommendationReason}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-brand-gold">Tax filing readiness</p>
+              <h1 className="mt-2 font-serif text-3xl font-semibold">ITR summary</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#63716B]">
+                Review the information currently available to FinChain. This is a planning summary, not a filed return.
+              </p>
             </div>
-            <div className="rounded-xl border border-base-border bg-slate-900/60 px-4 py-3 text-sm text-slate-200">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="text-brand-teal" size={16} />
-                {draft.needsCAReview ? 'CA review recommended' : 'No CA review required'}
+          </div>
+
+          {loading && <p className="mt-8 text-sm text-[#63716B]">Loading your ITR summary…</p>}
+          {error && (
+            <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <p>{error}</p>
+              <button type="button" onClick={loadSummary} className="mt-3 inline-flex items-center gap-2 font-semibold">
+                <RefreshCw size={14} /> Try again
+              </button>
+            </div>
+          )}
+
+          {summary && !loading && (
+            <>
+              <div className={`mt-7 flex items-center gap-3 rounded-xl border p-4 ${summary.ready ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+                <ShieldCheck className={summary.ready ? 'text-emerald-700' : 'text-amber-700'} size={20} />
+                <div>
+                  <p className="font-semibold">{summary.ready ? 'Profile details ready for pre-fill' : 'More details needed before pre-fill'}</p>
+                  <p className="mt-1 text-sm text-[#63716B]">
+                    {summary.ready ? 'Required PAN, date of birth, and bank details are saved.' : 'Add PAN, date of birth, bank account, and IFSC in the ITR filing form.'}
+                  </p>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        <div className="grid gap-4 md:grid-cols-4">
-          <div className="rounded-2xl border border-base-border bg-base-panel p-4 shadow-card">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Total income</p>
-            <p className="mt-3 text-2xl font-bold text-brand-teal">{fmt(draft.income.totalIncome)}</p>
-          </div>
-          <div className="rounded-2xl border border-base-border bg-base-panel p-4 shadow-card">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Total deductions</p>
-            <p className="mt-3 text-2xl font-bold text-brand-blue">{fmt(draft.deductions.totalDeductions)}</p>
-          </div>
-          <div className="rounded-2xl border border-base-border bg-base-panel p-4 shadow-card">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Estimated tax</p>
-            <p className="mt-3 text-2xl font-bold text-brand-gold">{fmt(draft.tax.estimatedTax)}</p>
-          </div>
-          <div className="rounded-2xl border border-base-border bg-base-panel p-4 shadow-card">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">TDS detected</p>
-            <p className="mt-3 text-2xl font-bold text-brand-green">{fmt(draft.tds.detected)}</p>
-          </div>
-        </div>
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="rounded-xl border border-base-border p-4">
+                  <p className="text-xs uppercase tracking-wide text-[#63716B]">Suggested form</p>
+                  <p className="mt-2 font-semibold">{summary.recommendedITRForm}</p>
+                </div>
+                <div className="rounded-xl border border-base-border p-4">
+                  <p className="text-xs uppercase tracking-wide text-[#63716B]">Estimated tax</p>
+                  <p className="mt-2 font-serif text-xl font-semibold">{formatRupees(summary.estimatedTax)}</p>
+                </div>
+                <div className="rounded-xl border border-base-border p-4">
+                  <p className="text-xs uppercase tracking-wide text-[#63716B]">Transactions analyzed</p>
+                  <p className="mt-2 font-serif text-xl font-semibold">{summary.transactionsAnalyzed}</p>
+                </div>
+              </div>
 
-        <div
-          className={`mt-6 rounded-2xl border p-5 text-center text-lg font-semibold ${
-            draft.refundOrPayable.direction === 'refund'
-              ? 'border-brand-green/30 bg-brand-green/10 text-brand-green'
-              : 'border-brand-red/30 bg-brand-red/10 text-brand-red'
-          }`}
-        >
-          {draft.refundOrPayable.direction === 'refund' ? 'Estimated refund due' : 'Estimated tax payable'}
-          <div className="mt-2 text-3xl">{fmt(draft.refundOrPayable.amount)}</div>
-        </div>
+              <p className="mt-5 text-sm text-[#63716B]">
+                Based on the simplified demo tax calculation, the {summary.recommendedRegime} regime currently estimates lower tax.
+                Verify figures with a qualified tax professional before filing.
+              </p>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-base-border bg-base-panel p-5 shadow-card">
-            <h2 className="mb-4 text-lg font-semibold">Income breakdown</h2>
-            <ul className="space-y-2 text-sm text-slate-300">
-              {incomeEntries.length === 0 && <li className="text-slate-500">No income detected yet.</li>}
-              {incomeEntries.map(([key, value]) => (
-                <li key={key} className="flex items-center justify-between border-b border-base-border pb-2">
-                  <span>{bucketLabels[key] || key}</span>
-                  <span className="font-medium text-white">{fmt(value)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-2xl border border-base-border bg-base-panel p-5 shadow-card">
-            <h2 className="mb-4 text-lg font-semibold">Deductions breakdown</h2>
-            <ul className="space-y-2 text-sm text-slate-300">
-              {deductionEntries.length === 0 && <li className="text-slate-500">No deductions detected yet.</li>}
-              {deductionEntries.map(([key, value]) => (
-                <li key={key} className="flex items-center justify-between border-b border-base-border pb-2">
-                  <span>{bucketLabels[key] || key}</span>
-                  <span className="font-medium text-white">{fmt(value)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-6 rounded-2xl border border-base-border bg-slate-950/50 p-5 text-sm text-slate-300 shadow-card">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 text-brand-teal" size={18} />
-            <p>{draft.disclaimer}</p>
-          </div>
-        </div>
-
-        <div className="mt-6 flex justify-end">
-          <Link
-            to="/itr"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-teal to-brand-blue px-5 py-3 text-sm font-semibold text-slate-950"
-          >
-            Back to filing form
-            <ArrowRight size={16} />
-          </Link>
-        </div>
+              <Link to="/itr" className="mt-7 inline-flex items-center gap-2 rounded-lg bg-brand-teal px-5 py-3 text-sm font-semibold text-white">
+                {summary.ready ? 'Generate pre-fill JSON' : 'Complete ITR details'} <ArrowRight size={16} />
+              </Link>
+            </>
+          )}
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
