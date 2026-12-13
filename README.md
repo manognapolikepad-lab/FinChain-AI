@@ -159,6 +159,7 @@ There is **no** smart contract, deployment script, RPC client, or hash-notarisat
 # backend syntax + module load (with a dummy env)
 cd ...\FinChain-AI\backend
 npm run check
+npm test
 node -e "require('./routes/itr'); require('./routes/report'); console.log('routes ok')"
 
 # frontend production build
