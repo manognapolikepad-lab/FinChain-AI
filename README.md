@@ -69,7 +69,7 @@ Health check: `curl http://localhost:5000/api/health`
 ```powershell
 cd C:\Users\durga\OneDrive\Documents\fintech-AI\FinChain-AI\frontend
 npm install
-Copy-Item .env.example .env   # optional; defaults to http://localhost:5000/api
+Copy-Item .env.example .env   # optional; defaults to same-origin /api via Vite proxy
 npm run dev                   # http://localhost:5173
 npm run build                 # production build in dist/
 ```
@@ -84,13 +84,19 @@ npm run build                 # production build in dist/
 | `MONGO_URI`      | **yes**  | MongoDB connection string                            |
 | `JWT_SECRET`     | **yes**  | JWT signing secret (server refuses to start without it) |
 | `CORS_ORIGIN`    | no       | Comma-separated allowed origins (default `http://localhost:5173`) |
-| `OPENAI_API_KEY` | no       | Enables live AI chat/insights; otherwise demo text    |
+| `OPENAI_API_KEY` | no       | Backend-only key for live AI chat/insights; otherwise demo text |
 
 ### `frontend/.env`
 
 | Variable       | Purpose                                         |
 | -------------- | ----------------------------------------------- |
-| `VITE_API_URL` | API base including `/api` (default `http://localhost:5000/api`) |
+| `VITE_API_URL` | Optional API base including `/api`; defaults to same-origin `/api` |
+
+During local development, Vite proxies `/api` requests to `http://localhost:5000`.
+Set `FINCHAIN_API_TARGET` in the environment running Vite to use a different backend
+for development, or set `VITE_API_URL` to the full backend API URL. Configure the
+production web server to proxy `/api` to the backend when using the same-origin default.
+Keep `OPENAI_API_KEY` in `backend/.env`; never add it to a `VITE_*` variable or browser code.
 
 Templates: `backend/.env.example`, `frontend/.env.example`. Real `.env` files, `backend/keys/`, `backend/uploads/`, `backend/reports/`, and generated `backend/itr-files/` are git-ignored.
 
@@ -159,6 +165,7 @@ There is **no** smart contract, deployment script, RPC client, or hash-notarisat
 # backend syntax + module load (with a dummy env)
 cd ...\FinChain-AI\backend
 npm run check
+npm test
 node -e "require('./routes/itr'); require('./routes/report'); console.log('routes ok')"
 
 # frontend production build

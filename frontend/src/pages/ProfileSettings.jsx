@@ -135,7 +135,7 @@ export default function ProfileSettings() {
   }
 
   return (
-    <div className="p-8 max-w-6xl mx-auto text-slate-100">
+    <div className="min-w-0 flex-1 p-4 pt-16 sm:p-6 sm:pt-16 md:p-8 max-w-6xl mx-auto text-slate-100">
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-brand-teal">Your account</p>

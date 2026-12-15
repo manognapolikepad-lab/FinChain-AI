@@ -2,14 +2,20 @@
   const bank = profile?.bank || {};
   const pan = profile?.pan || 'PAN not saved';
   const bankLabel = bank.bankName ? `${bank.bankName} •••• ${String(bank.accountNo || '').slice(-4)}` : 'Bank not linked';
+  const initials = (user?.name || 'Demo User')
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-10 border-b border-base-border bg-base-bg/95 px-8 py-6 backdrop-blur-xl">
-      <div className="flex h-full items-center justify-between gap-4">
+    <header className="sticky top-0 z-10 border-b border-base-border bg-base-bg/95 px-4 py-4 pl-16 backdrop-blur-xl sm:px-6 sm:pl-16 md:px-8 md:py-5">
+      <div className="flex min-h-14 items-center justify-between gap-3">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8C6D1F]">FinChain AI / Ledger</p>
-          <h1 className="mt-1 font-serif text-[30px] font-semibold text-[#132420]">{title}</h1>
-          {subtitle && <p className="text-sm text-[#3B4B45] mt-0.5">{subtitle}</p>}
+          <p className="hidden font-mono text-[10px] uppercase tracking-[0.18em] text-[#8C6D1F] sm:block">FinChain AI / Ledger</p>
+          <h1 className="mt-1 truncate font-serif text-2xl font-semibold text-[#132420] sm:text-[30px]">{title}</h1>
+          {subtitle && <p className="mt-0.5 text-xs text-[#3B4B45] sm:text-sm">{subtitle}</p>}
         </div>
 
         <div className="flex items-center gap-3">
@@ -30,15 +36,11 @@
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-lg border border-base-border bg-[#FCFAF4] px-2 py-1.5 shadow-card">
-            <img
-              src={user?.avatarUrl || 'https://i.pravatar.cc/64?img=12'}
-              alt=""
-              className="h-11 w-11 rounded-full border border-brand-gold/50 object-cover"
-            />
-            <div className="text-right">
-              <div className="text-sm font-medium text-[#132420]">{user?.name || 'Demo User'}</div>
-              <div className="text-[11px] text-[#7A7F72]">{user?.email || 'demo@finchain.ai'}</div>
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-base-border bg-[#FCFAF4] px-2 py-1.5 shadow-card sm:gap-3">
+            <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brand-gold/50 bg-brand-teal text-xs font-semibold text-white sm:h-11 sm:w-11">{initials}</div>
+            <div className="hidden min-w-0 text-right sm:block">
+              <div className="max-w-40 truncate text-sm font-medium text-[#132420]">{user?.name || 'Demo User'}</div>
+              <div className="max-w-40 truncate text-[11px] text-[#7A7F72]">{user?.email || 'demo@finchain.ai'}</div>
             </div>
           </div>
         </div>

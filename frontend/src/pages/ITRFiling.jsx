@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import api, { downloadFile } from '../api';
 import { LiquidButton } from '../components/ui/liquid-glass-button';
@@ -18,6 +18,26 @@ export default function ITRFiling() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    Promise.all([api.get('/profile'), api.get('/itr/summary')])
+      .then(([profileRes]) => {
+        const p = profileRes.data.profile || {};
+        setProfile((prev) => ({
+          ...prev,
+          pan: p.pan || profileRes.data.itrProfile?.pan || '',
+          dob: p.dob || '',
+          fatherName: p.fatherName || '',
+          address: { ...prev.address, ...(p.address || {}) },
+          bankAccount: {
+            accountNo: p.bank?.accountNo || '',
+            ifsc: p.bank?.ifsc || '',
+            accountType: p.bank?.accountType || 'Savings',
+          },
+        }));
+      })
+      .catch(() => {});
+  }, []);
 
   const setField = (path, value) => {
     setProfile((prev) => {
@@ -49,7 +69,7 @@ export default function ITRFiling() {
   };
 
   return (
-    <div className="p-8 max-w-3xl mx-auto text-slate-200">
+    <div className="min-w-0 flex-1 p-4 pt-16 text-slate-200 sm:p-6 sm:pt-16 md:p-8 max-w-3xl mx-auto">
       <h1 className="text-3xl font-bold mb-2">ITR Filing Assistant</h1>
       <p className="text-sm text-slate-400 mb-6">
         FinChain AI does not submit returns directly to the Income Tax portal. The portal requires

@@ -20,9 +20,10 @@ export default function ReportDownload() {
   };
 
   return (
-    <div className="p-8 max-w-xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Financial Report</h1>
-      <button onClick={generate} disabled={loading} className="bg-blue-600 text-white px-6 py-2 rounded mb-6">
+    <div className="min-w-0 flex-1 p-4 pt-16 sm:p-6 sm:pt-16 md:p-8 max-w-3xl mx-auto">
+      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-brand-gold">Documents</p>
+      <h1 className="mt-2 mb-6 font-serif text-3xl font-semibold">Financial Report</h1>
+      <button onClick={generate} disabled={loading} className="mb-6 rounded-lg bg-brand-teal px-6 py-3 font-semibold text-white disabled:opacity-60">
         {loading ? 'Generating...' : 'Generate Report'}
       </button>
 

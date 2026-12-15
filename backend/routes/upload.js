@@ -2,9 +2,9 @@ const path = require('path');
 const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
-const { parse } = require('csv-parse/sync');
 const auth = require('../middleware/auth');
 const User = require('../models/user');
+const { parseTransactionsCsv } = require('../utils/transactionsCsv');
 
 const router = express.Router();
 
@@ -42,30 +42,13 @@ router.post('/', auth, upload.single('statement'), async (req, res) => {
     }
 
     const content = fs.readFileSync(filePath, 'utf8');
-    let records;
+    let imported;
     try {
-      records = parse(content, { columns: true, skip_empty_lines: true, trim: true });
-    } catch {
-      return res.status(400).json({ msg: 'The uploaded CSV could not be parsed. Expected columns: date, description, amount, category.' });
+      imported = parseTransactionsCsv(content);
+    } catch (err) {
+      return res.status(400).json({ msg: err.message });
     }
-
-    const transactions = records
-      .map((r) => {
-        const amount = Number.parseFloat(String(r.amount).replace(/,/g, ''));
-        if (!r.date || !r.description || !Number.isFinite(amount)) return null;
-        return {
-          date: String(r.date),
-          description: String(r.description),
-          amount,
-          type: amount >= 0 ? 'credit' : 'debit',
-          category: r.category ? String(r.category) : 'uncategorized',
-        };
-      })
-      .filter(Boolean);
-
-    if (transactions.length === 0) {
-      return res.status(400).json({ msg: 'No valid transactions were found in the CSV.' });
-    }
+    const { transactions, skippedRows } = imported;
 
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ msg: 'User not found.' });
@@ -73,7 +56,7 @@ router.post('/', auth, upload.single('statement'), async (req, res) => {
     user.transactions.push(...transactions);
     await user.save();
 
-    return res.json({ msg: 'Statement processed', count: transactions.length, transactions });
+    return res.json({ msg: 'Statement processed', count: transactions.length, skippedRows, transactions });
   } catch (err) {
     return res.status(500).json({ msg: err.message });
   } finally {

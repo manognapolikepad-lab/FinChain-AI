@@ -23,6 +23,8 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 module.exports = {
   MONGO_URI: process.env.MONGO_URI,
   JWT_SECRET: process.env.JWT_SECRET,
+  // Optional third-party key; consumed by the backend AI route only.
+  OPENAI_API_KEY: (process.env.OPENAI_API_KEY || '').trim(),
   PORT: port,
   // Comma-separated list of allowed browser origins for CORS.
   CORS_ORIGINS: (process.env.CORS_ORIGIN || 'http://localhost:5173')

@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ITRFiling from './pages/ITRFiling.jsx';
@@ -7,6 +8,7 @@ import Chatbot from './pages/Chatbot.jsx';
 import TaxEstimator from './pages/TaxEstimator.jsx';
 import ReportDownload from './pages/ReportDownload.jsx';
 import api from './api';
+import { AIInsights, BlockchainStatus, Transactions, UploadStatement } from './pages/WorkspacePages.jsx';
 
 const DEMO_USER = {
   name: 'Demo',
@@ -23,20 +25,37 @@ function getStoredUser() {
   }
 }
 
-function PlaceholderPage({ title }) {
-  return (
-    <div className="flex-1 min-w-0 flex items-center justify-center">
-      <div className="text-center text-slate-400">
-        <p className="text-lg font-medium text-slate-200">{title}</p>
-        <p className="text-sm mt-1">This page hasn't been built yet.</p>
-      </div>
-    </div>
-  );
-}
-
 export default function App() {
-  const [active, setActive] = useState('Dashboard');
   const [user, setUser] = useState(getStoredUser);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const ROUTES = {
+    '/dashboard': 'Dashboard',
+    '/tax-analysis': 'Tax Analysis',
+    '/transactions': 'Transactions',
+    '/tax': 'Tax Analysis',
+    '/itr': 'ITR Filing',
+    '/chat': 'AI Assistant',
+    '/insights': 'AI Insights',
+    '/upload': 'Upload Statement',
+    '/blockchain': 'Blockchain',
+    '/reports': 'Reports',
+    '/profile': 'Profile',
+    '/settings': 'Settings',
+  };
+  const active = ROUTES[location.pathname] || 'Dashboard';
+
+  const onNavigate = (label) => {
+    if (label === 'Logout') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      navigate('/login', { replace: true });
+      return;
+    }
+    const path = Object.entries(ROUTES).find(([, routeLabel]) => routeLabel === label)?.[0];
+    if (path) navigate(path);
+  };
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -75,17 +94,18 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-base-bg text-[#132420]">
-      <Sidebar active={active} onNavigate={setActive} user={user} />
+      <Sidebar active={active} onNavigate={onNavigate} user={user} />
       {active === 'Dashboard' && <Dashboard user={user} />}
+      {active === 'Transactions' && <Transactions />}
       {active === 'ITR Filing' && <ITRFiling />}
       {active === 'Tax Analysis' && <TaxEstimator />}
       {active === 'AI Assistant' && <Chatbot />}
+      {active === 'AI Insights' && <AIInsights />}
+      {active === 'Upload Statement' && <UploadStatement />}
+      {active === 'Blockchain' && <BlockchainStatus />}
       {active === 'Reports' && <ReportDownload />}
       {active === 'Profile' && <ProfileSettings />}
       {active === 'Settings' && <ProfileSettings />}
-      {!['Dashboard', 'ITR Filing', 'Tax Analysis', 'AI Assistant', 'Reports', 'Profile', 'Settings'].includes(active) && (
-        <PlaceholderPage title={active} />
-      )}
     </div>
   );
 }

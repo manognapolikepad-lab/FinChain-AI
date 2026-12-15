@@ -1,6 +1,7 @@
 ﻿import { Wallet, CreditCard, PiggyBank, Percent, HeartPulse, ShieldCheck, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import api from '../api';
 import TargetCursor from '../components/TargetCursor.jsx';
 import Topbar from '../components/Topbar.jsx';
@@ -17,19 +18,30 @@ const today = new Date().toLocaleDateString('en-US', {
 
 export default function Dashboard({ user }) {
   const [summary, setSummary] = useState(null);
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [itrRes, dashboardRes] = await Promise.all([api.get('/itr/summary'), api.get('/dashboard')]);
+      setSummary(itrRes.data);
+      setDashboard(dashboardRes.data);
+    } catch (err) {
+      setError(err.response?.data?.msg || 'Could not load your financial summary.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    api
-      .get('/itr/summary')
-      .then((res) => setSummary(res.data))
-      .catch(() => setSummary(null));
-  }, []);
+    loadDashboard();
+  }, [loadDashboard]);
 
   const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
   const profile = user?.profile || {};
-  const pan = profile.pan || 'PAN not saved';
-  const bank = profile.bank || {};
-  const bankLabel = bank.bankName ? `${bank.bankName} •••• ${String(bank.accountNo || '').slice(-4)}` : 'Bank not linked';
 
   return (
     <div className="flex-1 min-w-0">
@@ -43,7 +55,19 @@ export default function Dashboard({ user }) {
       />
       <Topbar title="Dashboard" subtitle={today} user={user} profile={profile} />
 
-      <main className="p-8 space-y-6">
+      <main className="space-y-6 p-4 sm:p-6 md:p-8">
+        <div className="flex justify-end">
+          <button type="button" onClick={loadDashboard} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-base-border bg-base-panel px-3 py-2 text-sm text-[#3B4B45] disabled:opacity-60">
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh data
+          </button>
+        </div>
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>{error}</span>
+            <button type="button" onClick={loadDashboard} disabled={loading} className="font-semibold underline">Retry</button>
+          </div>
+        )}
+
         {summary && summary.ready && (
           <div className="rounded-[10px] border border-[#D9C796] bg-[#EFE1B8]/50 p-5 shadow-card">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -72,20 +96,28 @@ export default function Dashboard({ user }) {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="cursor-target"><StatCard label="Total Income" value="₹1,25,000" icon={Wallet} accent="teal" trend="up" trendLabel="+12%" trendSuffix="vs last month" /></div>
-          <div className="cursor-target"><StatCard label="Total Expense" value="₹48,250" icon={CreditCard} accent="red" trend="down" trendLabel="-4%" trendSuffix="vs last month" /></div>
-          <div className="cursor-target"><StatCard label="Total Savings" value="₹76,750" icon={PiggyBank} accent="blue" trend="up" trendLabel="+21%" trendSuffix="vs last month" /></div>
+          <div className="cursor-target"><StatCard label="Total Income" value={loading ? 'Loading…' : dashboard ? fmt(dashboard.totalCredit) : '—'} icon={Wallet} accent="teal" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
+          <div className="cursor-target"><StatCard label="Total Expense" value={loading ? 'Loading…' : dashboard ? fmt(dashboard.totalDebit) : '—'} icon={CreditCard} accent="red" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
+          <div className="cursor-target"><StatCard label="Total Savings" value={loading ? 'Loading…' : dashboard ? fmt(dashboard.balance) : '—'} icon={PiggyBank} accent="blue" trend="up" trendLabel="Live" trendSuffix="account balance" /></div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="cursor-target"><StatCard label="Estimated Tax" value="₹18,200" icon={Percent} accent="gold" trend="flat" trendLabel="0%" trendSuffix="New Regime base" /></div>
-          <div className="cursor-target"><StatCard label="Financial Health" value="84 / 100" icon={HeartPulse} accent="purple" trend="up" trendLabel="+2 pts" trendSuffix="Grade: Excellent" /></div>
+          <div className="cursor-target"><StatCard label="Estimated Tax" value={loading ? 'Loading…' : summary ? fmt(summary.estimatedTax) : '—'} icon={Percent} accent="gold" trend="flat" trendLabel={summary?.recommendedRegime || 'pending'} trendSuffix="recommended regime" /></div>
+          <div className="cursor-target"><StatCard label="Financial Health" value={loading ? 'Loading…' : dashboard?.balance >= 0 ? 'Healthy' : 'Review'} icon={HeartPulse} accent="purple" trend={dashboard?.balance >= 0 ? 'up' : 'flat'} trendLabel={dashboard?.balance >= 0 ? 'Positive' : 'Check'} trendSuffix="cash position" /></div>
           <div className="cursor-target"><StatCard label="Blockchain Status" value="Not configured" icon={ShieldCheck} accent="cyan" trend="flat" trendSuffix="No on-chain notary" /></div>
         </div>
 
+        {!loading && dashboard?.transactionCount === 0 && (
+          <div className="rounded-xl border border-base-border bg-base-panel p-5 shadow-card">
+            <p className="font-semibold">No statement data yet</p>
+            <p className="mt-1 text-sm text-[#63716B]">Upload a CSV statement to populate your income, expenses, and charts.</p>
+            <Link to="/upload" className="mt-3 inline-flex rounded-lg bg-brand-teal px-4 py-2 text-sm font-semibold text-white">Upload statement</Link>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <IncomeExpenseChart />
-          <ExpenseDonut />
+          <IncomeExpenseChart income={dashboard?.totalCredit || 0} expense={dashboard?.totalDebit || 0} />
+          <ExpenseDonut categories={dashboard?.spendingByCategory || {}} />
         </div>
       </main>
     </div>
