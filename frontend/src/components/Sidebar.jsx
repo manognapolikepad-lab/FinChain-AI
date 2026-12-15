@@ -45,7 +45,7 @@ export default function Sidebar({ active, onNavigate, user }) {
     setMobileOpen(false);
     onNavigate?.(label);
   };
-  const initials = (user?.name || 'Demo')
+  const initials = (user?.name || 'Account')
     .split(/\s+/)
     .map((part) => part[0])
     .join('')
@@ -112,7 +112,7 @@ export default function Sidebar({ active, onNavigate, user }) {
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium truncate">{user?.name || 'Demo'}</div>
           <div className="text-xs text-[#F6F3EA]/45 truncate">
-            {user?.email || 'demo@finchain.ai'}
+            {user?.email || 'Signed in'}
           </div>
         </div>
         <button

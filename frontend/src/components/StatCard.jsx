@@ -40,7 +40,11 @@ export default function StatCard({
           )}
         </div>
 
-        <div className="mt-5 font-serif text-[28px] font-semibold leading-none tracking-tight text-[#132420]">{value}</div>
+        <div className="mt-5 font-serif text-[28px] font-semibold leading-none tracking-tight text-[#132420]">
+          {value === null || value === undefined ? (
+            <span aria-label="Loading" className="inline-block h-7 w-32 animate-pulse rounded bg-[#E4ECE9]" />
+          ) : value}
+        </div>
 
         {(trendLabel || trendSuffix) && (
           <div className="mt-3 flex items-center gap-1.5 text-[12px]">

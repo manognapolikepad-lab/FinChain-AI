@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
+import { supabase } from '../lib/supabase';
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', hint: '01' },
@@ -12,9 +13,9 @@ const NAV = [
 export default function Shell() {
   const navigate = useNavigate();
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    navigate('/login');
+  const logout = async () => {
+    const { error } = await supabase?.auth.signOut() || {};
+    if (!error) navigate('/login');
   };
 
   return (

@@ -1,6 +1,5 @@
 const express = require('express');
 const auth = require('../middleware/auth');
-const User = require('../models/user');
 const { OPENAI_API_KEY } = require('../config/env');
 const router = express.Router();
 
@@ -49,9 +48,13 @@ async function callAI(prompt) {
 
 router.get('/insights', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ msg: 'User not found.' });
-    const recent = (user.transactions || []).slice(-20);
+    const { data: recent, error } = await req.supabase
+      .from('transactions')
+      .select('date,description,amount,type,category')
+      .eq('user_id', req.user.id)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error) throw error;
     const prompt = `Give 3 short spending insights for this transaction data: ${JSON.stringify(recent)}`;
     const insights = await callAI(prompt);
     res.json({ insights });

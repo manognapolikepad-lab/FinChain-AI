@@ -2,7 +2,7 @@
   const bank = profile?.bank || {};
   const pan = profile?.pan || 'PAN not saved';
   const bankLabel = bank.bankName ? `${bank.bankName} •••• ${String(bank.accountNo || '').slice(-4)}` : 'Bank not linked';
-  const initials = (user?.name || 'Demo User')
+  const initials = (user?.name || 'Account')
     .split(/\s+/)
     .map((part) => part[0])
     .join('')
@@ -39,8 +39,8 @@
           <div className="flex min-w-0 items-center gap-2 rounded-lg border border-base-border bg-[#FCFAF4] px-2 py-1.5 shadow-card sm:gap-3">
             <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brand-gold/50 bg-brand-teal text-xs font-semibold text-white sm:h-11 sm:w-11">{initials}</div>
             <div className="hidden min-w-0 text-right sm:block">
-              <div className="max-w-40 truncate text-sm font-medium text-[#132420]">{user?.name || 'Demo User'}</div>
-              <div className="max-w-40 truncate text-[11px] text-[#7A7F72]">{user?.email || 'demo@finchain.ai'}</div>
+              <div className="max-w-40 truncate text-sm font-medium text-[#132420]">{user?.name || 'Account'}</div>
+              <div className="max-w-40 truncate text-[11px] text-[#7A7F72]">{user?.email || 'Signed in'}</div>
             </div>
           </div>
         </div>

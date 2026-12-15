@@ -7,7 +7,7 @@
 **Project Type:** AI + Blockchain + FinTech Platform
 **Domain:** Financial Technology, Personal Finance, Tax Intelligence
 **Primary Users:** Individuals, salaried employees, freelancers, professionals, small business owners
-**Core Technologies:** React.js, Node.js, Express.js, MongoDB, AI/LLM, OCR, Blockchain, JWT
+**Core Technologies:** React.js, Node.js, Express.js, Supabase Auth, Supabase Postgres/RLS, AI/LLM, OCR, Blockchain
 **Document Version:** 1.0
 **Date:** August 2026
 
@@ -152,8 +152,8 @@ The initial version of FinChain AI should include:
 - User registration
 - Login
 - Logout
-- JWT authentication
-- Password hashing
+- Supabase Auth sessions
+- Row Level Security (RLS) for user-owned data
 - Protected routes
 
 ### Financial Data
@@ -238,23 +238,27 @@ The proposed architecture consists of multiple layers.
                                ▼
                     ┌──────────────────────┐
                     │    React Frontend    │
-                    │   Dashboard / UI     │
-                    └──────────┬───────────┘
-                               │ REST API
-                               ▼
+                    │ Dashboard / Supabase │
+                    └───────┬──────┬───────┘
+                            │      │ Auth + RLS-scoped data/Realtime
+                     REST API      ▼
+                            │  ┌─────────────────────┐
+                            │  │ Supabase Auth,      │
+                            │  │ Postgres, Storage   │
+                            │  └─────────────────────┘
+                            ▼
                     ┌──────────────────────┐
                     │ Node.js + Express    │
                     │      Backend         │
                     └──────────┬───────────┘
                                │
           ┌────────────────────┼────────────────────┐
-          ▼                    ▼                    ▼
- ┌────────────────┐   ┌────────────────┐   ┌────────────────┐
- │   MongoDB      │   │   AI Engine    │   │  Tax Engine    │
- │ Financial Data │   │ Insights/Chat   │   │ Calculations   │
- └────────────────┘   └────────────────┘   └────────────────┘
-          │                    │                    │
-          └────────────────────┼────────────────────┘
+          ▼                    ▼
+ ┌────────────────┐   ┌────────────────┐
+ │   AI Engine    │   │  Tax Engine    │
+ │ Insights/Chat   │   │ Calculations   │
+ └────────────────┘   └────────────────┘
+          └────────────────────┬─────────────────────
                                ▼
                     ┌──────────────────────┐
                     │ OCR / Document       │
@@ -279,18 +283,20 @@ This module manages user accounts and authentication.
 
 - Registration
 - Login
-- Password encryption
-- JWT token generation
+- Supabase Auth password handling
+- Supabase access/refresh token sessions
 - Session validation
 - Logout
 - Protected API routes
+- RLS-scoped database access
 
 ### Requirements
 The system shall:
 
-- Validate user credentials.
-- Store passwords using secure hashing.
-- Generate JWT tokens after successful login.
+- Delegate credential validation, password hashing, and session issuance to Supabase Auth.
+- Keep the publishable/anon key in the browser and never expose service-role keys.
+- Validate Supabase access tokens on Express routes.
+- Enforce user ownership in Postgres using RLS policies based on `auth.uid()`.
 - Prevent unauthorized access to financial information.
 
 ---
@@ -700,91 +706,31 @@ The system should generate downloadable financial reports.
 ---
 
 # 21. Database Requirements
-MongoDB can be used as the primary database.
+Supabase Postgres is the primary application database. User-owned tables enable RLS
+and apply policies that match `user_id` to `auth.uid()` (or `id` for profiles).
+The migration in `supabase/migrations/` is the authoritative schema.
 
-## Users Collection
+## Tables and storage
 
-```
-User
-├── _id
-├── name
-├── email
-├── passwordHash
-├── createdAt
-└── updatedAt
-```
+- `profiles`: auth user id, profile/settings JSON, saved tax inputs and ITR profile.
+- `transactions`: normalized user-owned credit/debit rows.
+- `itr_drafts`: assessment-year drafts and generated pre-fill JSON.
+- `chat_messages`: user/assistant conversation history.
+- `reports`: user-owned metadata and SHA-256 fingerprints for generated PDFs.
+- `bank_consents`: simulated account-consent state, scoped to the owner.
+- `workspaces`: persisted per-user workspace filters/preferences.
+- `financial-reports` Storage bucket: private PDFs stored under `<auth.uid()>/<report-id>.pdf`.
 
-## Transactions Collection
-
-```
-Transaction
-├── _id
-├── userId
-├── date
-├── description
-├── amount
-├── type
-├── category
-├── source
-├── confidence
-└── createdAt
-```
-
-## Documents Collection
-
-```
-Document
-├── _id
-├── userId
-├── fileName
-├── fileType
-├── fileHash
-├── blockchainReference
-├── verificationStatus
-├── uploadedAt
-└── processedAt
-```
-
-## Tax Profile Collection
-
-```
-TaxProfile
-├── _id
-├── userId
-├── financialYear
-├── income
-├── deductions
-├── taxableIncome
-├── regime
-├── estimatedTax
-└── updatedAt
-```
-
-## Reports Collection
-
-```
-Report
-├── _id
-├── userId
-├── reportType
-├── filePath
-├── hash
-├── createdAt
-└── verificationStatus
-```
+The migration creates the profile-on-signup trigger, RLS policies, indexes,
+Realtime publication entries, and a summary RPC. The app does not use a service-role key.
 
 ---
 
 # 22. Backend API Requirements
 The backend will use REST APIs.
 
-## Authentication
-
-```
-POST /api/auth/register
-POST /api/auth/login
-GET  /api/auth/profile
-```
+Authentication is handled directly through Supabase Auth in the browser. The
+backend APIs accept the user's Supabase access token as a bearer token.
 
 ## Transactions
 
@@ -942,13 +888,13 @@ Users can:
 - Node.js
 - Express.js
 - REST APIs
-- JWT
+- Supabase Auth bearer tokens
 - Multer
 
 ## Database
 
-- MongoDB
-- Mongoose
+- Supabase Postgres with RLS
+- Supabase Storage and Realtime
 
 ## AI
 Possible implementation:
@@ -975,8 +921,8 @@ For the hackathon MVP, blockchain can initially be demonstrated through a contro
 
 ## Security
 
-- JWT
-- bcrypt
+- Supabase Auth
+- RLS
 - HTTPS
 - Environment variables
 - Input validation
@@ -1051,9 +997,9 @@ HTTPS
  ↓
 Frontend
  ↓
-JWT Authentication
+Supabase Auth session
  ↓
-API Authorization
+RLS / API authorization
  ↓
 Backend
  ↓
@@ -1363,7 +1309,7 @@ FinChain-AI/
 
 - Create frontend
 - Create backend
-- Configure MongoDB
+- Apply Supabase migrations and verify RLS policies
 - Configure authentication
 - Setup API structure
 
@@ -1415,7 +1361,7 @@ FinChain-AI/
 ```
 Frontend → Vercel/Netlify
 Backend  → Render/Railway/AWS
-Database → MongoDB Atlas
+Database → Supabase Postgres / Storage
 Blockchain → Testnet/Mainnet
 ```
 
@@ -1442,15 +1388,16 @@ API
    ↓
 Backend
    ↓
-MongoDB
+Supabase Postgres (RLS)
 ```
 
 ## Security Testing
 Test:
 
 - Unauthorized access
-- Invalid JWT
-- SQL/NoSQL injection
+- Invalid or expired Supabase access token
+- Cross-user RLS access attempts
+- SQL injection
 - Malicious file upload
 - Password security
 - API abuse

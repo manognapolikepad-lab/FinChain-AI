@@ -1,15 +1,22 @@
-// Centralised environment validation.
-// Fail fast at startup instead of silently falling back to insecure defaults.
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-const REQUIRED = ['MONGO_URI', 'JWT_SECRET'];
+const SUPABASE_URL = (
+  process.env.SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  ''
+).trim();
+const SUPABASE_ANON_KEY = (
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  ''
+).trim();
 
-const missing = REQUIRED.filter((key) => !process.env[key] || !process.env[key].trim());
-if (missing.length > 0) {
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   console.error(
-    `Missing required environment variable(s): ${missing.join(', ')}.\n` +
-      'Copy backend/.env.example to backend/.env and fill in the values.'
+    'Missing Supabase configuration. Set SUPABASE_URL and SUPABASE_ANON_KEY in backend/.env.'
   );
   process.exit(1);
 }
@@ -21,13 +28,11 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 module.exports = {
-  MONGO_URI: process.env.MONGO_URI,
-  JWT_SECRET: process.env.JWT_SECRET,
-  // Optional third-party key; consumed by the backend AI route only.
-  OPENAI_API_KEY: (process.env.OPENAI_API_KEY || '').trim(),
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
   PORT: port,
-  // Comma-separated list of allowed browser origins for CORS.
-  CORS_ORIGINS: (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  OPENAI_API_KEY: (process.env.OPENAI_API_KEY || '').trim(),
+  CORS_ORIGINS: (process.env.CORS_ORIGIN || process.env.FRONTEND_URL || 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),

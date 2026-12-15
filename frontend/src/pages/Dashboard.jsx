@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import api from '../api';
+import { supabase } from '../lib/supabase';
 import TargetCursor from '../components/TargetCursor.jsx';
 import Topbar from '../components/Topbar.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -39,6 +40,16 @@ export default function Dashboard({ user }) {
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    if (!supabase || !user?.id) return undefined;
+    const channel = supabase
+      .channel(`dashboard:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${user.id}` }, loadDashboard)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` }, loadDashboard)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [loadDashboard, user?.id]);
 
   const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
   const profile = user?.profile || {};
@@ -96,14 +107,14 @@ export default function Dashboard({ user }) {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="cursor-target"><StatCard label="Total Income" value={loading ? 'Loading…' : dashboard ? fmt(dashboard.totalCredit) : '—'} icon={Wallet} accent="teal" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
-          <div className="cursor-target"><StatCard label="Total Expense" value={loading ? 'Loading…' : dashboard ? fmt(dashboard.totalDebit) : '—'} icon={CreditCard} accent="red" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
-          <div className="cursor-target"><StatCard label="Total Savings" value={loading ? 'Loading…' : dashboard ? fmt(dashboard.balance) : '—'} icon={PiggyBank} accent="blue" trend="up" trendLabel="Live" trendSuffix="account balance" /></div>
+          <div className="cursor-target"><StatCard label="Total Income" value={loading ? null : dashboard ? fmt(dashboard.totalCredit) : '—'} icon={Wallet} accent="teal" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
+          <div className="cursor-target"><StatCard label="Total Expense" value={loading ? null : dashboard ? fmt(dashboard.totalDebit) : '—'} icon={CreditCard} accent="red" trend="flat" trendLabel={`${dashboard?.transactionCount || 0}`} trendSuffix="transactions" /></div>
+          <div className="cursor-target"><StatCard label="Total Savings" value={loading ? null : dashboard ? fmt(dashboard.balance) : '—'} icon={PiggyBank} accent="blue" trend="up" trendLabel={loading ? 'Updating' : 'Live'} trendSuffix="account balance" /></div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="cursor-target"><StatCard label="Estimated Tax" value={loading ? 'Loading…' : summary ? fmt(summary.estimatedTax) : '—'} icon={Percent} accent="gold" trend="flat" trendLabel={summary?.recommendedRegime || 'pending'} trendSuffix="recommended regime" /></div>
-          <div className="cursor-target"><StatCard label="Financial Health" value={loading ? 'Loading…' : dashboard?.balance >= 0 ? 'Healthy' : 'Review'} icon={HeartPulse} accent="purple" trend={dashboard?.balance >= 0 ? 'up' : 'flat'} trendLabel={dashboard?.balance >= 0 ? 'Positive' : 'Check'} trendSuffix="cash position" /></div>
+          <div className="cursor-target"><StatCard label="Estimated Tax" value={loading ? null : summary ? fmt(summary.estimatedTax) : '—'} icon={Percent} accent="gold" trend="flat" trendLabel={summary?.recommendedRegime || 'pending'} trendSuffix="recommended regime" /></div>
+          <div className="cursor-target"><StatCard label="Financial Health" value={loading ? null : dashboard?.balance >= 0 ? 'Healthy' : 'Review'} icon={HeartPulse} accent="purple" trend={dashboard?.balance >= 0 ? 'up' : 'flat'} trendLabel={dashboard?.balance >= 0 ? 'Positive' : 'Check'} trendSuffix="cash position" /></div>
           <div className="cursor-target"><StatCard label="Blockchain Status" value="Not configured" icon={ShieldCheck} accent="cyan" trend="flat" trendSuffix="No on-chain notary" /></div>
         </div>
 
@@ -119,6 +130,27 @@ export default function Dashboard({ user }) {
           <IncomeExpenseChart income={dashboard?.totalCredit || 0} expense={dashboard?.totalDebit || 0} />
           <ExpenseDonut categories={dashboard?.spendingByCategory || {}} />
         </div>
+
+        <section className="rounded-xl border border-base-border bg-base-panel p-5 shadow-card">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="font-serif text-xl font-semibold">Recent activity</h2>
+            <Link to="/transactions" className="text-sm font-medium text-brand-teal hover:underline">View all</Link>
+          </div>
+          {loading && <div role="status" className="space-y-3">{[0, 1, 2].map((row) => <div key={row} className="h-10 animate-pulse rounded bg-[#E4ECE9]" />)}</div>}
+          {!loading && dashboard?.recentTransactions?.length > 0 && (
+            <div className="divide-y divide-base-border">
+              {dashboard.recentTransactions.slice(0, 5).map((transaction, index) => (
+                <div key={`${transaction.created_at || transaction.date}-${index}`} className="flex items-center justify-between gap-4 py-3 text-sm transition-colors hover:bg-[#F8F6EF]">
+                  <div className="min-w-0"><p className="truncate font-medium">{transaction.description}</p><p className="mt-1 text-xs text-[#63716B]">{transaction.date} · {transaction.category || 'uncategorized'}</p></div>
+                  <p className={`shrink-0 font-semibold ${transaction.type === 'credit' ? 'text-brand-teal' : 'text-brand-red'}`}>
+                    {transaction.type === 'credit' ? '+' : '−'}₹{Math.abs(Number(transaction.amount || 0)).toLocaleString('en-IN')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+          {!loading && !dashboard?.recentTransactions?.length && <p className="text-sm text-[#63716B]">Your recent transactions will appear here after you import a statement.</p>}
+        </section>
       </main>
     </div>
   );
