@@ -26,7 +26,7 @@ export default function Chatbot() {
   };
 
   return (
-    <div className="flex-1 p-8 max-w-4xl mx-auto flex flex-col h-screen">
+    <div className="min-w-0 flex-1 p-4 pt-16 sm:p-6 sm:pt-16 md:p-8 max-w-4xl mx-auto flex flex-col h-screen">
       <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-brand-gold">Assistant</p>
       <h1 className="mt-2 mb-5 font-serif text-3xl font-semibold text-[#132420]">Finance Chatbot</h1>
       <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-base-border bg-base-panel p-5 mb-4 shadow-card">

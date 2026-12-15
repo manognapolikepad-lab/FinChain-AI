@@ -55,7 +55,7 @@ export default function Dashboard({ user }) {
       />
       <Topbar title="Dashboard" subtitle={today} user={user} profile={profile} />
 
-      <main className="p-8 space-y-6">
+      <main className="space-y-6 p-4 sm:p-6 md:p-8">
         <div className="flex justify-end">
           <button type="button" onClick={loadDashboard} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-base-border bg-base-panel px-3 py-2 text-sm text-[#3B4B45] disabled:opacity-60">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh data

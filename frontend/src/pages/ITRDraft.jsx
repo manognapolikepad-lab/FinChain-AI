@@ -28,7 +28,7 @@ export default function ITRDraft() {
   }, [loadSummary]);
 
   return (
-    <main className="min-h-screen bg-base-bg p-6 text-[#132420] md:p-10">
+    <main className="min-h-screen bg-base-bg p-4 pt-16 text-[#132420] sm:p-6 sm:pt-16 md:p-10">
       <div className="mx-auto max-w-4xl">
         <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-[#63716B] hover:text-brand-teal">
           <ArrowLeft size={16} /> Back to dashboard

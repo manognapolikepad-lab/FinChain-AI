@@ -38,7 +38,7 @@ export default function TaxEstimator() {
   };
 
   return (
-    <div className="flex-1 p-8 max-w-3xl mx-auto">
+    <div className="min-w-0 flex-1 p-4 pt-16 sm:p-6 sm:pt-16 md:p-8 max-w-3xl mx-auto">
       <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-brand-gold">Planning</p>
       <h1 className="mt-2 font-serif text-3xl font-semibold text-[#132420] mb-6">Tax Estimator &amp; Simulator</h1>
 

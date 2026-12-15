@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-// Single source of truth for the API origin. Override with VITE_API_URL
-// (for example http://localhost:5000/api in production behind a proxy).
-export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+// Keep requests same-origin by default; Vite proxies /api during development.
+// Set VITE_API_URL when the deployed API lives on a different origin.
+export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 const api = axios.create({
   baseURL: API_BASE,
