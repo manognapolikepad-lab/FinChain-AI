@@ -1,134 +1,164 @@
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
 const auth = require('../middleware/auth');
-const User = require('../models/user');
+const asyncHandler = require('../middleware/asyncHandler');
 const { calcOldRegime, calcNewRegime } = require('../utils/taxCalc');
 const { buildITR1 } = require('../utils/itrSchema');
+
 const router = express.Router();
 
-const itrDir = path.join(__dirname, '../itr-files');
-
-// Dashboard summary -- derived from real user data, no placeholder values.
-router.get('/summary', auth, async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id).lean();
-    if (!user) return res.status(404).json({ msg: 'User not found.' });
-
-    const income = Number(user.annualIncome) || 0;
-    const deductions = Number(user.investments80C) || 0;
-    const oldRegimeTax = calcOldRegime(income, deductions, 0, 0);
-    const newRegimeTax = calcNewRegime(income);
-    const p = user.itrProfile || {};
-    const ready = Boolean(p.pan && p.dob && p.bankAccount?.accountNo && p.bankAccount?.ifsc);
-
-    return res.json({
-      ready,
-      transactionsAnalyzed: (user.transactions || []).length,
-      recommendedITRForm: income > 5000000 ? 'ITR-2 (review required)' : 'ITR-1 (Sahaj)',
-      estimatedTax: Math.min(oldRegimeTax, newRegimeTax),
-      recommendedRegime: oldRegimeTax <= newRegimeTax ? 'old' : 'new',
-      oldRegimeTax,
-      newRegimeTax,
-    });
-  } catch (err) {
-    return res.status(500).json({ msg: err.message });
+router.get('/summary', auth, asyncHandler(async (req, res) => {
+  const [profileResult, transactionResult] = await Promise.all([
+    req.supabase
+      .from('profiles')
+      .select('annual_income,investments_80c,itr_profile')
+      .eq('id', req.user.id)
+      .single(),
+    req.supabase
+      .from('transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', req.user.id),
+  ]);
+  if (profileResult.error || transactionResult.error) {
+    return res.status(500).json({ msg: 'Could not load ITR summary.' });
   }
-});
 
-router.post('/profile', auth, async (req, res) => {
-  try {
-    const { pan, dob, fatherName, address, bankAccount, assessmentYear } = req.body;
+  const profile = profileResult.data;
+  const itrProfile = profile.itr_profile || {};
+  const income = Number(profile.annual_income) || 0;
+  const deductions = Number(profile.investments_80c) || 0;
+  const oldRegimeTax = calcOldRegime(income, deductions, 0, 0);
+  const newRegimeTax = calcNewRegime(income);
+  const ready = Boolean(
+    itrProfile.pan && itrProfile.dob && itrProfile.bankAccount?.accountNo && itrProfile.bankAccount?.ifsc
+  );
 
-    const user = await User.findByIdAndUpdate(
-      req.user.id,
+  return res.json({
+    ready,
+    transactionsAnalyzed: transactionResult.count || 0,
+    recommendedITRForm: income > 5000000 ? 'ITR-2 (review required)' : 'ITR-1 (Sahaj)',
+    estimatedTax: Math.min(oldRegimeTax, newRegimeTax),
+    recommendedRegime: oldRegimeTax <= newRegimeTax ? 'old' : 'new',
+    oldRegimeTax,
+    newRegimeTax,
+  });
+}));
+
+router.get('/draft', auth, asyncHandler(async (req, res) => {
+  const assessmentYear = String(req.query.assessmentYear || '2026-27').slice(0, 12);
+  const { data, error } = await req.supabase
+    .from('itr_drafts')
+    .select('id,assessment_year,data,status,updated_at')
+    .eq('user_id', req.user.id)
+    .eq('assessment_year', assessmentYear)
+    .maybeSingle();
+
+  if (error) return res.status(500).json({ msg: 'Could not load your saved ITR draft.' });
+  return res.json({ draft: data || null });
+}));
+
+router.post('/profile', auth, asyncHandler(async (req, res) => {
+  const itrProfile = req.body;
+  if (!itrProfile || typeof itrProfile !== 'object' || Array.isArray(itrProfile)) {
+    return res.status(400).json({ msg: 'ITR profile must be an object.' });
+  }
+
+  const { error } = await req.supabase
+    .from('profiles')
+    .update({ itr_profile: itrProfile })
+    .eq('id', req.user.id);
+  if (error) return res.status(500).json({ msg: 'Could not save ITR profile.' });
+
+  const assessmentYear = String(itrProfile.assessmentYear || '2026-27').slice(0, 12);
+  const { error: draftError } = await req.supabase
+    .from('itr_drafts')
+    .upsert(
       {
-        $set: {
-          itrProfile: {
-            pan,
-            dob,
-            fatherName,
-            address,
-            bankAccount,
-            assessmentYear,
-          },
-        },
+        user_id: req.user.id,
+        assessment_year: assessmentYear,
+        data: itrProfile,
+        prefill: null,
+        status: 'draft',
       },
-      { new: true }
+      { onConflict: 'user_id,assessment_year' }
     );
-    if (!user) return res.status(404).json({ msg: 'User not found.' });
+  if (draftError) return res.status(500).json({ msg: 'ITR profile saved, but draft autosave failed.' });
 
-    res.json({ msg: 'ITR profile saved', itrProfile: user.itrProfile });
-  } catch (err) {
-    res.status(500).json({ msg: err.message });
-  }
-});
+  return res.json({ msg: 'ITR profile saved.', itrProfile });
+}));
 
-router.post('/generate', auth, async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ msg: 'User not found' });
+router.post('/generate', auth, asyncHandler(async (req, res) => {
+  const { data: profile, error: profileError } = await req.supabase
+    .from('profiles')
+    .select('name,annual_income,investments_80c,itr_profile')
+    .eq('id', req.user.id)
+    .single();
+  if (profileError) return res.status(500).json({ msg: 'Could not load your saved ITR profile.' });
 
-    const p = user.itrProfile || {};
-    if (!p.pan || !p.dob || !p.bankAccount?.accountNo || !p.bankAccount?.ifsc) {
-      return res.status(400).json({
-        msg: 'Missing required ITR profile fields (PAN, DOB, bank account, IFSC). POST /api/itr/profile first.',
-      });
-    }
-
-    const income = Number(user.annualIncome) || 0;
-    const deductions = Number(user.investments80C) || 0;
-    const oldRegimeTax = calcOldRegime(income, deductions, 0, 0);
-    const newRegimeTax = calcNewRegime(income);
-    const taxResult = {
-      oldRegimeTax,
-      newRegimeTax,
-      recommended: oldRegimeTax <= newRegimeTax ? 'old' : 'new',
-      savings: Math.abs(oldRegimeTax - newRegimeTax),
-    };
-
-    const itrJson = buildITR1(user, taxResult);
-    if (!fs.existsSync(itrDir)) fs.mkdirSync(itrDir, { recursive: true });
-
-    // Keep the filename predictable but strip anything that could traverse paths.
-    const safeAssessmentYear = String(p.assessmentYear || 'AY').replace(/[^0-9A-Za-z-]/g, '') || 'AY';
-    const fileName = `ITR1_${user._id}_${safeAssessmentYear}.json`;
-    const fullPath = path.join(itrDir, fileName);
-    fs.writeFileSync(fullPath, JSON.stringify(itrJson, null, 2));
-
-    res.json({
-      msg: 'ITR pre-fill JSON generated. This is not a filed return -- download it and review it on the official portal before submitting.',
-      downloadPath: `/itr/download/${encodeURIComponent(fileName)}`,
-      portalUrl: 'https://www.incometax.gov.in/iec/foservices/#/login',
-      taxSummary: taxResult,
-      itrJson,
+  const itrProfile = profile.itr_profile || {};
+  if (!itrProfile.pan || !itrProfile.dob || !itrProfile.bankAccount?.accountNo || !itrProfile.bankAccount?.ifsc) {
+    return res.status(400).json({
+      msg: 'Missing required ITR profile fields (PAN, DOB, bank account, IFSC). Save the required fields first.',
     });
-  } catch (err) {
-    res.status(500).json({ msg: err.message });
   }
-});
 
-// Authenticated download. A user may only fetch files whose name embeds their
-// own _id -- the previous global express.static('/itr-files') exposed every
-// user's PAN/DOB/bank details to anyone who guessed a filename.
-router.get('/download/:fileName', auth, async (req, res) => {
-  try {
-    const fileName = path.basename(req.params.fileName);
-    const user = await User.findById(req.user.id).select('_id');
-    if (!user) return res.status(404).json({ msg: 'User not found.' });
+  const annualIncome = Number(profile.annual_income) || 0;
+  const investments80C = Number(profile.investments_80c) || 0;
+  const oldRegimeTax = calcOldRegime(annualIncome, investments80C, 0, 0);
+  const newRegimeTax = calcNewRegime(annualIncome);
+  const taxResult = {
+    oldRegimeTax,
+    newRegimeTax,
+    recommended: oldRegimeTax <= newRegimeTax ? 'old' : 'new',
+    savings: Math.abs(oldRegimeTax - newRegimeTax),
+  };
+  const itrJson = buildITR1(
+    {
+      name: profile.name || req.user.user_metadata?.name || '',
+      annualIncome,
+      investments80C,
+      itrProfile,
+    },
+    taxResult
+  );
+  const assessmentYear = String(itrProfile.assessmentYear || '2026-27').slice(0, 12);
+  const { data: draft, error } = await req.supabase
+    .from('itr_drafts')
+    .upsert(
+      {
+        user_id: req.user.id,
+        assessment_year: assessmentYear,
+        data: itrProfile,
+        prefill: itrJson,
+        status: 'generated',
+      },
+      { onConflict: 'user_id,assessment_year' }
+    )
+    .select('id')
+    .single();
+  if (error) return res.status(500).json({ msg: 'Could not save the generated ITR draft.' });
 
-    const expectedPrefix = `ITR1_${user._id}_`;
-    if (!fileName.startsWith(expectedPrefix) || !fileName.endsWith('.json')) {
-      return res.status(404).json({ msg: 'ITR file not found.' });
-    }
+  return res.json({
+    msg: 'ITR pre-fill JSON generated. This is not a filed return -- review it on the official portal before submitting.',
+    downloadPath: `/itr/download/${draft.id}`,
+    portalUrl: 'https://www.incometax.gov.in/iec/foservices/#/login',
+    taxSummary: taxResult,
+    itrJson,
+  });
+}));
 
-    const fullPath = path.join(itrDir, fileName);
-    if (!fs.existsSync(fullPath)) return res.status(404).json({ msg: 'ITR file not found.' });
+router.get('/download/:draftId', auth, asyncHandler(async (req, res) => {
+  const { data, error } = await req.supabase
+    .from('itr_drafts')
+    .select('assessment_year,prefill')
+    .eq('id', req.params.draftId)
+    .eq('user_id', req.user.id)
+    .single();
+  if (error || !data?.prefill) return res.status(404).json({ msg: 'Generated ITR draft not found.' });
 
-    return res.download(fullPath, fileName);
-  } catch (err) {
-    return res.status(500).json({ msg: err.message });
-  }
-});
+  const fileName = `ITR-prefill-${String(data.assessment_year).replace(/[^0-9A-Za-z-]/g, '')}.json`;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  return res.send(JSON.stringify(data.prefill, null, 2));
+}));
 
 module.exports = router;

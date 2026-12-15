@@ -1,34 +1,32 @@
-﻿import { useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from './contexts/AuthContext.jsx';
+import { supabase } from './lib/supabase';
 import Sidebar from './components/Sidebar.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import ITRFiling from './pages/ITRFiling.jsx';
-import ProfileSettings from './pages/ProfileSettings.jsx';
-import Chatbot from './pages/Chatbot.jsx';
-import TaxEstimator from './pages/TaxEstimator.jsx';
-import ReportDownload from './pages/ReportDownload.jsx';
-import api from './api';
-import { AIInsights, BlockchainStatus, Transactions, UploadStatement } from './pages/WorkspacePages.jsx';
 
-const DEMO_USER = {
-  name: 'Demo',
-  email: 'demo@finchain.ai',
-  avatarUrl: 'https://i.pravatar.cc/64?img=12',
-};
-
-function getStoredUser() {
-  try {
-    const raw = localStorage.getItem('user');
-    return raw ? JSON.parse(raw) : DEMO_USER;
-  } catch {
-    return DEMO_USER;
-  }
-}
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const ITRFiling = lazy(() => import('./pages/ITRFiling.jsx'));
+const ProfileSettings = lazy(() => import('./pages/ProfileSettings.jsx'));
+const Chatbot = lazy(() => import('./pages/Chatbot.jsx'));
+const TaxEstimator = lazy(() => import('./pages/TaxEstimator.jsx'));
+const ReportDownload = lazy(() => import('./pages/ReportDownload.jsx'));
+const AIInsights = lazy(() => import('./pages/WorkspacePages.jsx').then((module) => ({ default: module.AIInsights })));
+const BlockchainStatus = lazy(() => import('./pages/WorkspacePages.jsx').then((module) => ({ default: module.BlockchainStatus })));
+const Transactions = lazy(() => import('./pages/WorkspacePages.jsx').then((module) => ({ default: module.Transactions })));
+const UploadStatement = lazy(() => import('./pages/WorkspacePages.jsx').then((module) => ({ default: module.UploadStatement })));
 
 export default function App() {
-  const [user, setUser] = useState(getStoredUser);
+  const { user: authUser, profile, profileError } = useAuth();
+  const [logoutError, setLogoutError] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+  const user = {
+    id: authUser?.id,
+    name: profile?.name || authUser?.user_metadata?.name || authUser?.email || 'Account',
+    email: authUser?.email || '',
+    profile: profile?.profile || {},
+    settings: profile?.settings || {},
+  };
 
   const ROUTES = {
     '/dashboard': 'Dashboard',
@@ -46,10 +44,13 @@ export default function App() {
   };
   const active = ROUTES[location.pathname] || 'Dashboard';
 
-  const onNavigate = (label) => {
+  const onNavigate = async (label) => {
     if (label === 'Logout') {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        setLogoutError(error.message);
+        return;
+      }
       navigate('/login', { replace: true });
       return;
     }
@@ -57,55 +58,24 @@ export default function App() {
     if (path) navigate(path);
   };
 
-  useEffect(() => {
-    const loadProfile = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      try {
-        const res = await api.get('/profile');
-        const nextUser = {
-          ...DEMO_USER,
-          ...getStoredUser(),
-          id: res.data?.id,
-          name: res.data?.name || getStoredUser().name || DEMO_USER.name,
-          email: res.data?.email || getStoredUser().email || DEMO_USER.email,
-          profile: res.data?.profile || {},
-          settings: res.data?.settings || {},
-        };
-
-        setUser(nextUser);
-        localStorage.setItem(
-          'user',
-          JSON.stringify({
-            name: nextUser.name,
-            email: nextUser.email,
-            profile: nextUser.profile,
-            settings: nextUser.settings,
-          })
-        );
-      } catch (err) {
-        console.error('Failed to load profile on app start:', err);
-      }
-    };
-
-    loadProfile();
-  }, []);
-
   return (
     <div className="flex min-h-screen bg-base-bg text-[#132420]">
       <Sidebar active={active} onNavigate={onNavigate} user={user} />
-      {active === 'Dashboard' && <Dashboard user={user} />}
-      {active === 'Transactions' && <Transactions />}
-      {active === 'ITR Filing' && <ITRFiling />}
-      {active === 'Tax Analysis' && <TaxEstimator />}
-      {active === 'AI Assistant' && <Chatbot />}
-      {active === 'AI Insights' && <AIInsights />}
-      {active === 'Upload Statement' && <UploadStatement />}
-      {active === 'Blockchain' && <BlockchainStatus />}
-      {active === 'Reports' && <ReportDownload />}
-      {active === 'Profile' && <ProfileSettings />}
-      {active === 'Settings' && <ProfileSettings />}
+      {profileError && <p role="alert" className="fixed bottom-4 left-4 z-50 max-w-md rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-900">Profile sync issue: {profileError}</p>}
+      {logoutError && <p role="alert" className="fixed bottom-4 right-4 z-50 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-800">{logoutError}</p>}
+      <Suspense fallback={<main className="flex min-w-0 flex-1 items-start p-8"><div className="h-24 w-full animate-pulse rounded-2xl bg-white/70" /></main>}>
+        {active === 'Dashboard' && <Dashboard user={user} />}
+        {active === 'Transactions' && <Transactions />}
+        {active === 'ITR Filing' && <ITRFiling />}
+        {active === 'Tax Analysis' && <TaxEstimator />}
+        {active === 'AI Assistant' && <Chatbot />}
+        {active === 'AI Insights' && <AIInsights />}
+        {active === 'Upload Statement' && <UploadStatement />}
+        {active === 'Blockchain' && <BlockchainStatus />}
+        {active === 'Reports' && <ReportDownload />}
+        {active === 'Profile' && <ProfileSettings />}
+        {active === 'Settings' && <ProfileSettings />}
+      </Suspense>
     </div>
   );
 }

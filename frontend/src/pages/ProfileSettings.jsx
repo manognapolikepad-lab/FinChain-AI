@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Save, UserCircle2, Landmark, Bell, Palette, ShieldCheck } from 'lucide-react';
 import api from '../api';
+import { useAuth } from '../contexts/AuthContext.jsx';
 
 const defaultProfile = {
   fullName: '',
@@ -47,6 +48,7 @@ const defaultSettings = {
 };
 
 export default function ProfileSettings() {
+  const { refreshProfile } = useAuth();
   const [profile, setProfile] = useState(defaultProfile);
   const [settings, setSettings] = useState(defaultSettings);
   const [loading, setLoading] = useState(true);
@@ -67,13 +69,6 @@ export default function ProfileSettings() {
       setProfile(nextProfile);
       setSettings({ ...defaultSettings, ...(res.data.settings || {}) });
 
-      localStorage.setItem(
-        'user',
-        JSON.stringify({
-          name: nextProfile.fullName || res.data.name || 'Demo',
-          email: nextProfile.email || res.data.email || 'demo@finchain.ai',
-        })
-      );
     } catch (err) {
       setMessage({ type: 'error', text: err.response?.data?.msg || 'Unable to load profile.' });
     } finally {
@@ -114,15 +109,8 @@ export default function ProfileSettings() {
       };
 
       await api.put('/profile', payload);
-      localStorage.setItem(
-        'user',
-        JSON.stringify({
-          name: profile.fullName || 'Demo',
-          email: profile.email || 'demo@finchain.ai',
-        })
-      );
+      await refreshProfile();
       setMessage({ type: 'success', text: 'Profile and settings saved successfully.' });
-      await hydrateFromBackend();
     } catch (err) {
       setMessage({ type: 'error', text: err.response?.data?.msg || 'Could not save profile.' });
     } finally {
@@ -171,7 +159,7 @@ export default function ProfileSettings() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <input className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm" value={profile.fullName} onChange={(e) => updateProfileField('fullName', e.target.value)} placeholder="Full name" />
-            <input className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm" value={profile.email} onChange={(e) => updateProfileField('email', e.target.value)} placeholder="Email" />
+            <input aria-label="Account email (managed by Supabase Auth)" readOnly className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm opacity-70" value={profile.email} placeholder="Account email" />
             <input className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm" value={profile.phone} onChange={(e) => updateProfileField('phone', e.target.value)} placeholder="Phone" />
             <input className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm" type="date" value={profile.dob} onChange={(e) => updateProfileField('dob', e.target.value)} />
             <input className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm uppercase" value={profile.pan} onChange={(e) => updateProfileField('pan', e.target.value.toUpperCase())} placeholder="PAN" />

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Landmark, RefreshCw, UploadCloud } from 'lucide-react';
 import api from '../api';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { supabase } from '../lib/supabase';
 
 function PageHeading({ eyebrow, title, description }) {
   return (
@@ -13,24 +15,68 @@ function PageHeading({ eyebrow, title, description }) {
 }
 
 export function Transactions() {
-  const [data, setData] = useState(null);
+  const { user } = useAuth();
+  const [transactions, setTransactions] = useState([]);
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [preferencesReady, setPreferencesReady] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await api.get('/dashboard');
-      setData(res.data);
+      const [transactionResponse, workspaceResponse] = await Promise.all([
+        api.get('/dashboard/transactions'),
+        api.get('/workspace'),
+      ]);
+      setTransactions(transactionResponse.data.transactions || []);
+      const savedState = workspaceResponse.data.state || {};
+      setSearch(savedState.transactionSearch || '');
+      setType(savedState.transactionType || 'all');
+      setSort(savedState.transactionSort || 'newest');
+      setPreferencesReady(true);
     } catch (err) {
-      setError(err.response?.data?.msg || 'Could not load transactions.');
+      setError(err.response?.data?.msg || 'Could not load transactions and workspace preferences.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!supabase || !user?.id) return undefined;
+    const channel = supabase
+      .channel(`transactions:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${user.id}` }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [load, user?.id]);
+
+  useEffect(() => {
+    if (!preferencesReady) return undefined;
+    const timeout = setTimeout(() => {
+      api.put('/workspace', {
+        state: { transactionSearch: search, transactionType: type, transactionSort: sort },
+      }).catch((err) => {
+        setError(err.response?.data?.msg || 'Could not save your workspace preferences.');
+      });
+    }, 500);
+    return () => clearTimeout(timeout);
+  }, [preferencesReady, search, sort, type]);
+
+  const visibleTransactions = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    return transactions
+      .filter((transaction) => type === 'all' || transaction.type === type)
+      .filter((transaction) => !normalizedSearch || `${transaction.description} ${transaction.category}`.toLowerCase().includes(normalizedSearch))
+      .sort((left, right) => {
+        const order = new Date(right.created_at || right.date).getTime() - new Date(left.created_at || left.date).getTime();
+        return sort === 'newest' ? order : -order;
+      });
+  }, [search, sort, transactions, type]);
 
   return (
     <main className="min-w-0 flex-1 p-4 pt-16 sm:p-6 sm:pt-16 md:p-8">
@@ -41,6 +87,15 @@ export function Transactions() {
         </button>
       </div>
       {error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><span>{error}</span><button type="button" onClick={load} className="font-semibold underline">Try again</button></div>}
+      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+        <input aria-label="Search transactions" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search description or category" className="rounded-lg border border-base-border bg-base-panel px-3 py-2 text-sm" />
+        <select aria-label="Filter by transaction type" value={type} onChange={(event) => setType(event.target.value)} className="rounded-lg border border-base-border bg-base-panel px-3 py-2 text-sm">
+          <option value="all">All activity</option><option value="credit">Income</option><option value="debit">Expenses</option>
+        </select>
+        <select aria-label="Sort transactions" value={sort} onChange={(event) => setSort(event.target.value)} className="rounded-lg border border-base-border bg-base-panel px-3 py-2 text-sm">
+          <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+        </select>
+      </div>
       <div className="overflow-hidden rounded-xl border border-base-border bg-base-panel shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -48,8 +103,8 @@ export function Transactions() {
               <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Description</th><th className="px-4 py-3">Category</th><th className="px-4 py-3 text-right">Amount</th></tr>
             </thead>
             <tbody>
-              {(data?.recentTransactions || []).map((tx, index) => (
-                <tr key={`${tx.date}-${index}`} className="border-b border-base-border last:border-0">
+              {visibleTransactions.map((tx) => (
+                <tr key={tx.id} className="border-b border-base-border last:border-0">
                   <td className="px-4 py-3 text-[#63716B]">{tx.date}</td>
                   <td className="px-4 py-3 font-medium">{tx.description}</td>
                   <td className="px-4 py-3">{tx.category || 'uncategorized'}</td>
@@ -61,7 +116,7 @@ export function Transactions() {
             </tbody>
           </table>
           {loading && <p role="status" className="p-8 text-center text-sm text-[#63716B]">Loading transactions…</p>}
-          {!loading && !error && !data?.transactionCount && <p className="p-8 text-center text-sm text-[#63716B]">No transactions yet. Upload a CSV statement to begin.</p>}
+          {!loading && !error && visibleTransactions.length === 0 && <p className="p-8 text-center text-sm text-[#63716B]">{transactions.length ? 'No transactions match these filters.' : 'No transactions yet. Upload a CSV statement to begin.'}</p>}
         </div>
       </div>
     </main>

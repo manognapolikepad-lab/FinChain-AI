@@ -1,8 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const auth = require('../middleware/auth');
-const BankConsent = require('../models/BankConsent');
-const User = require('../models/user');
+const asyncHandler = require('../middleware/asyncHandler');
 
 const router = express.Router();
 const banks = [
@@ -13,68 +12,91 @@ const banks = [
 ];
 
 const maskAccount = (number) => `XXXX XXXX ${number.slice(-4)}`;
-const fakeAccountNumber = () => Math.floor(1000000000 + Math.random() * 8999999999).toString();
+const fakeAccountNumber = () => String(crypto.randomInt(1000000000, 9999999999));
 
 router.get('/options', auth, (_req, res) => res.json({ banks }));
 
-router.post('/initiate', auth, async (req, res) => {
-  try {
-    const bank = banks.find((item) => item.code === req.body.bankCode);
-    if (!bank) return res.status(400).json({ error: 'Unknown bank code.' });
+router.post('/initiate', auth, asyncHandler(async (req, res) => {
+  const bank = banks.find((item) => item.code === req.body.bankCode);
+  if (!bank) return res.status(400).json({ error: 'Unknown bank code.' });
 
-    const consent = await BankConsent.create({
-      userId: req.user.id,
-      consentId: crypto.randomUUID(),
-      bankCode: bank.code,
-      bankName: bank.name,
-    });
+  const accountNumber = fakeAccountNumber();
+  const { data, error } = await req.supabase
+    .from('bank_consents')
+    .insert({
+      user_id: req.user.id,
+      bank_code: bank.code,
+      bank_name: bank.name,
+      status: 'PENDING',
+      account_number: accountNumber,
+      masked_account: maskAccount(accountNumber),
+      balance: Number((Math.random() * 500000 + 5000).toFixed(2)),
+    })
+    .select('consent_id,status,bank_name')
+    .single();
 
-    setTimeout(async () => {
-      await BankConsent.findOneAndUpdate({ consentId: consent.consentId }, { status: 'CONSENT_APPROVED' });
-    }, 2000);
+  if (error) return res.status(500).json({ error: 'Could not initiate bank consent.' });
+  return res.status(201).json({
+    consentId: data.consent_id,
+    bankName: data.bank_name,
+    status: data.status,
+  });
+}));
 
-    setTimeout(async () => {
-      const accountNumber = fakeAccountNumber();
-      const balance = Number((Math.random() * 500000 + 5000).toFixed(2));
-      await BankConsent.findOneAndUpdate(
-        { consentId: consent.consentId },
-        {
-          status: 'LINKED',
-          accountNumber,
-          maskedAccount: maskAccount(accountNumber),
-          balance,
-          linkedAt: new Date(),
-        }
-      );
-      await User.findByIdAndUpdate(consent.userId, {
-        $set: {
-          'profile.bank.bankName': bank.name,
-          'profile.bank.accountNo': accountNumber,
-          'profile.bank.isLinked': true,
+router.get('/status/:consentId', auth, asyncHandler(async (req, res) => {
+  const { data: consent, error } = await req.supabase
+    .from('bank_consents')
+    .select('consent_id,bank_code,bank_name,status,account_number,masked_account,balance,created_at')
+    .eq('consent_id', req.params.consentId)
+    .eq('user_id', req.user.id)
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: 'Could not read bank consent status.' });
+  if (!consent) return res.status(404).json({ error: 'Consent not found.' });
+
+  const elapsedMs = Date.now() - new Date(consent.created_at).getTime();
+  const status = elapsedMs >= 4000 ? 'LINKED' : elapsedMs >= 2000 ? 'CONSENT_APPROVED' : 'PENDING';
+  if (status !== consent.status) {
+    const { error: updateError } = await req.supabase
+      .from('bank_consents')
+      .update({ status })
+      .eq('consent_id', consent.consent_id)
+      .eq('user_id', req.user.id);
+    if (updateError) return res.status(500).json({ error: 'Could not update bank consent status.' });
+  }
+
+  if (status === 'LINKED') {
+    const { data: current, error: profileError } = await req.supabase
+      .from('profiles')
+      .select('profile')
+      .eq('id', req.user.id)
+      .single();
+    if (profileError) return res.status(500).json({ error: 'Could not update linked account profile.' });
+
+    const profile = current.profile || {};
+    const { error: saveError } = await req.supabase
+      .from('profiles')
+      .update({
+        profile: {
+          ...profile,
+          bank: {
+            ...(profile.bank || {}),
+            bankName: consent.bank_name,
+            accountNo: consent.account_number,
+            isLinked: true,
+          },
         },
-      });
-    }, 4000);
-
-    return res.status(201).json({ consentId: consent.consentId, bankName: bank.name, status: consent.status });
-  } catch (err) {
-    return res.status(500).json({ error: 'Could not initiate bank consent.' });
+      })
+      .eq('id', req.user.id);
+    if (saveError) return res.status(500).json({ error: 'Could not save linked account details.' });
   }
-});
 
-router.get('/status/:consentId', auth, async (req, res) => {
-  try {
-    const consent = await BankConsent.findOne({ consentId: req.params.consentId, userId: req.user.id });
-    if (!consent) return res.status(404).json({ error: 'Consent not found.' });
-    return res.json({
-      status: consent.status,
-      bankName: consent.bankName,
-      maskedAccount: consent.maskedAccount || null,
-      balance: consent.balance ?? null,
-      accountNumber: consent.status === 'LINKED' ? consent.accountNumber : null,
-    });
-  } catch {
-    return res.status(500).json({ error: 'Could not read bank consent status.' });
-  }
-});
+  return res.json({
+    status,
+    bankName: consent.bank_name,
+    maskedAccount: consent.masked_account,
+    balance: Number(consent.balance) || 0,
+    accountNumber: status === 'LINKED' ? consent.account_number : null,
+  });
+}));
 
 module.exports = router;

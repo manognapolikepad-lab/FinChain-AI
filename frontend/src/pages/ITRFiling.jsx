@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import api, { downloadFile } from '../api';
 import { LiquidButton } from '../components/ui/liquid-glass-button';
@@ -16,28 +16,77 @@ const emptyProfile = {
 export default function ITRFiling() {
   const [profile, setProfile] = useState(emptyProfile);
   const [saving, setSaving] = useState(false);
+  const [autoSaving, setAutoSaving] = useState(false);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
+  const autoSaveTimer = useRef(null);
+  const saveQueue = useRef(Promise.resolve());
+
+  const saveDraft = useCallback((draft) => {
+    const request = saveQueue.current.then(() => api.post('/itr/profile', draft));
+    saveQueue.current = request.then(() => undefined, () => undefined);
+    return request;
+  }, []);
 
   useEffect(() => {
-    Promise.all([api.get('/profile'), api.get('/itr/summary')])
-      .then(([profileRes]) => {
+    let active = true;
+    Promise.all([
+      api.get('/profile'),
+      api.get(`/itr/draft?assessmentYear=${encodeURIComponent(emptyProfile.assessmentYear)}`),
+    ])
+      .then(([profileRes, draftRes]) => {
         const p = profileRes.data.profile || {};
-        setProfile((prev) => ({
-          ...prev,
-          pan: p.pan || profileRes.data.itrProfile?.pan || '',
-          dob: p.dob || '',
-          fatherName: p.fatherName || '',
-          address: { ...prev.address, ...(p.address || {}) },
+        const draft = draftRes.data.draft?.data || {};
+        if (!active) return;
+        setProfile({
+          ...emptyProfile,
+          ...draft,
+          pan: draft.pan || profileRes.data.itrProfile?.pan || p.pan || '',
+          dob: draft.dob || p.dob || '',
+          fatherName: draft.fatherName || p.fatherName || '',
+          address: { ...emptyProfile.address, ...(p.address || {}), ...(draft.address || {}) },
           bankAccount: {
-            accountNo: p.bank?.accountNo || '',
-            ifsc: p.bank?.ifsc || '',
-            accountType: p.bank?.accountType || 'Savings',
+            ...emptyProfile.bankAccount,
+            ...(draft.bankAccount || {}),
+            accountNo: draft.bankAccount?.accountNo || p.bank?.accountNo || '',
+            ifsc: draft.bankAccount?.ifsc || p.bank?.ifsc || '',
+            accountType: draft.bankAccount?.accountType || p.bank?.accountType || 'Savings',
           },
-        }));
+          assessmentYear: draft.assessmentYear || profileRes.data.itrProfile?.assessmentYear || emptyProfile.assessmentYear,
+        });
+        setProfileLoaded(true);
       })
-      .catch(() => {});
+      .catch((loadError) => {
+        if (active) setError(loadError.response?.data?.msg || 'Could not load your saved ITR profile.');
+      });
+    return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!profileLoaded) return undefined;
+    let active = true;
+    autoSaveTimer.current = setTimeout(async () => {
+      if (active) {
+        setAutoSaving(true);
+        setSaveMessage('');
+        setError('');
+      }
+      try {
+        await saveDraft(profile);
+        if (active) setSaveMessage('Draft saved automatically.');
+      } catch (saveError) {
+        if (active) setError(saveError.response?.data?.msg || 'Could not autosave your ITR draft.');
+      } finally {
+        if (active) setAutoSaving(false);
+      }
+    }, 800);
+    return () => {
+      active = false;
+      clearTimeout(autoSaveTimer.current);
+    };
+  }, [profile, profileLoaded, saveDraft]);
 
   const setField = (path, value) => {
     setProfile((prev) => {
@@ -53,14 +102,25 @@ export default function ITRFiling() {
   };
 
   const saveAndGenerate = async () => {
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(profile.pan)) {
+      setError('Enter a valid PAN in the format ABCDE1234F.');
+      return;
+    }
+    if (!profile.dob || !profile.bankAccount.accountNo.trim()
+      || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(profile.bankAccount.ifsc)) {
+      setError('Enter your date of birth, bank account number, and valid IFSC before generating.');
+      return;
+    }
     setSaving(true);
     setError('');
     setResult(null);
+    clearTimeout(autoSaveTimer.current);
 
     try {
-      await api.post('/itr/profile', profile);
+      await saveDraft(profile);
       const res = await api.post('/itr/generate', {});
       setResult(res.data);
+      setSaveMessage('Draft saved and pre-fill generated.');
     } catch (err) {
       setError(err.response?.data?.msg || 'Could not generate the ITR JSON. Check the required fields.');
     } finally {
@@ -98,7 +158,7 @@ export default function ITRFiling() {
             <input
               className="w-full rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm outline-none focus:border-brand-teal"
               placeholder="DD/MM/YYYY"
-              value={profile.dob}
+              value=              {profile.dob}
               onChange={(e) => setField('dob', e.target.value)}
             />
           </div>
@@ -155,6 +215,7 @@ export default function ITRFiling() {
           {!saving && <ArrowRight className="h-4 w-4" />}
         </LiquidButton>
 
+        <p role="status" className="text-sm text-slate-400">{autoSaving ? 'Saving draft…' : saveMessage}</p>
         {error && <p className="text-red-400 text-sm">{error}</p>}
       </div>
 

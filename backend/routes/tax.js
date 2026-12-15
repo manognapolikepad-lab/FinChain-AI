@@ -1,6 +1,5 @@
 const express = require('express');
 const auth = require('../middleware/auth');
-const User = require('../models/user');
 const { calcOldRegime, calcNewRegime } = require('../utils/taxCalc');
 const { normalizeTaxInputs } = require('../utils/taxInputs');
 const router = express.Router();
@@ -17,13 +16,14 @@ router.post('/calculate', auth, async (req, res) => {
     const taxSaved = Math.max(0, oldRegimeTax - newRegimeTax);
     const recommended = oldRegimeTax <= newRegimeTax ? 'old' : 'new';
 
-    const user = await User.findByIdAndUpdate(req.user.id, {
-      $set: {
-        annualIncome: income,
-        investments80C: deduction80C,
-      },
-    });
-    if (!user) return res.status(404).json({ msg: 'User not found.' });
+    const { data: savedProfile, error } = await req.supabase
+      .from('profiles')
+      .update({ annual_income: income, investments_80c: deduction80C })
+      .eq('id', req.user.id)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!savedProfile) return res.status(404).json({ msg: 'Profile not found.' });
 
     res.json({
       grossIncome: income,
@@ -45,7 +45,7 @@ router.post('/calculate', auth, async (req, res) => {
   } catch (err) {
     if (err.status === 400) return res.status(400).json({ msg: err.message });
     console.error('Tax calculation error:', err);
-    return res.status(500).json({ msg: 'Error calculating tax', error: err.message });
+    return res.status(500).json({ msg: 'Could not calculate and save tax estimates.' });
   }
 });
 

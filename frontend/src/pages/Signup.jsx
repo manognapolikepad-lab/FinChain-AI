@@ -1,10 +1,12 @@
 ﻿import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import api from '../api';
 import Waves from '../components/Waves';
+import { requireSupabase, supabaseConfigured } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext.jsx';
 
 export default function Signup() {
   const navigate = useNavigate();
+  const { syncSession } = useAuth();
 
   const [form, setForm] = useState({
     name: '',
@@ -15,6 +17,7 @@ export default function Signup() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -26,6 +29,7 @@ export default function Signup() {
     if (error) {
       setError('');
     }
+    if (success) setSuccess('');
   };
 
   const validate = () => {
@@ -60,25 +64,23 @@ export default function Signup() {
 
     setLoading(true);
     setError('');
+    setSuccess('');
 
     try {
-      const { data } = await api.post('/auth/signup', {
-        name: form.name,
-        email: form.email,
+      const { data, error: authError } = await requireSupabase().auth.signUp({
+        email: form.email.trim(),
         password: form.password,
+        options: { data: { name: form.name.trim() } },
       });
-
-      if (data.token) {
-        localStorage.setItem('token', data.token);
+      if (authError) throw authError;
+      if (data.session) {
+        await syncSession();
+        navigate('/dashboard');
+      } else {
+        setSuccess('Account created. Check your email to confirm the address, then sign in.');
       }
-
-      if (data.user) {
-        localStorage.setItem('user', JSON.stringify(data.user));
-      }
-
-      navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.msg || err.message || 'Unable to reach the server. Please try again.');
+      setError(err.message || 'Unable to create the account. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -129,9 +131,19 @@ export default function Signup() {
           onSubmit={handleSubmit}
           className="bg-white/[0.03] border border-white/10 rounded-2xl p-6 sm:p-8 backdrop-blur-sm shadow-2xl"
         >
+          {!supabaseConfigured && (
+            <div role="alert" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
+              Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-400">
               {error}
+            </div>
+          )}
+          {success && (
+            <div role="status" className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+              {success}
             </div>
           )}
 

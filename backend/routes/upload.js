@@ -3,7 +3,6 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
 const auth = require('../middleware/auth');
-const User = require('../models/user');
 const { parseTransactionsCsv } = require('../utils/transactionsCsv');
 
 const router = express.Router();
@@ -50,18 +49,22 @@ router.post('/', auth, upload.single('statement'), async (req, res) => {
     }
     const { transactions, skippedRows } = imported;
 
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ msg: 'User not found.' });
-
-    user.transactions.push(...transactions);
-    await user.save();
+    const rows = transactions.map((transaction) => ({ ...transaction, user_id: req.user.id }));
+    for (let offset = 0; offset < rows.length; offset += 500) {
+      const { error } = await req.supabase.from('transactions').insert(rows.slice(offset, offset + 500));
+      if (error) throw error;
+    }
 
     return res.json({ msg: 'Statement processed', count: transactions.length, skippedRows, transactions });
   } catch (err) {
-    return res.status(500).json({ msg: err.message });
+    console.error('Statement import failed:', err);
+    return res.status(500).json({ msg: 'Could not save imported transactions.' });
   } finally {
-    // Always remove the temporary upload, including on validation errors.
-    fs.promises.unlink(filePath).catch(() => {});
+    try {
+      await fs.promises.unlink(filePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.error('Uploaded statement cleanup failed:', error);
+    }
   }
 });
 
