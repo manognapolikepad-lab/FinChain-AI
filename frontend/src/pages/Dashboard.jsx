@@ -1,6 +1,6 @@
 ﻿import { Wallet, CreditCard, PiggyBank, Percent, HeartPulse, ShieldCheck, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import api from '../api';
 import { supabase } from '../lib/supabase';
@@ -22,19 +22,27 @@ export default function Dashboard({ user }) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const inFlightRef = useRef(null);
+  const realtimeTimerRef = useRef(null);
 
   const loadDashboard = useCallback(async () => {
+    if (inFlightRef.current) return inFlightRef.current;
     setLoading(true);
     setError('');
-    try {
-      const [itrRes, dashboardRes] = await Promise.all([api.get('/itr/summary'), api.get('/dashboard')]);
-      setSummary(itrRes.data);
-      setDashboard(dashboardRes.data);
-    } catch (err) {
-      setError(err.response?.data?.msg || 'Could not load your financial summary.');
-    } finally {
-      setLoading(false);
-    }
+    const request = (async () => {
+      try {
+        const [itrRes, dashboardRes] = await Promise.all([api.get('/itr/summary'), api.get('/dashboard')]);
+        setSummary(itrRes.data);
+        setDashboard(dashboardRes.data);
+      } catch (err) {
+        setError(err.response?.data?.msg || 'Could not load your financial summary.');
+      } finally {
+        setLoading(false);
+        inFlightRef.current = null;
+      }
+    })();
+    inFlightRef.current = request;
+    return request;
   }, []);
 
   useEffect(() => {
@@ -43,15 +51,22 @@ export default function Dashboard({ user }) {
 
   useEffect(() => {
     if (!supabase || !user?.id) return undefined;
+    const scheduleRefresh = () => {
+      clearTimeout(realtimeTimerRef.current);
+      realtimeTimerRef.current = setTimeout(loadDashboard, 250);
+    };
     const channel = supabase
       .channel(`dashboard:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${user.id}` }, loadDashboard)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` }, loadDashboard)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${user.id}` }, scheduleRefresh)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` }, scheduleRefresh)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      clearTimeout(realtimeTimerRef.current);
+      supabase.removeChannel(channel);
+    };
   }, [loadDashboard, user?.id]);
 
-  const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+  const fmt = useMemo(() => (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`, []);
   const profile = user?.profile || {};
 
   return (
